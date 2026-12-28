@@ -1,9 +1,11 @@
 using System.Diagnostics;
+using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -12,6 +14,7 @@ using Windows.UI;
 using Windows.UI.Text;
 using Windows.UI.ViewManagement;
 using Xakpc.WinUI.CodeEditor.Core;
+using Xakpc.WinUI.CodeEditor.Extensions;
 using Xakpc.WinUI.CodeEditor.Syntax;
 
 namespace Xakpc.WinUI.CodeEditor.Controls;
@@ -20,28 +23,35 @@ public sealed partial class CodeEditorControl
 {
     private sealed class Row : IDisposable
     {
-        public int Index, InputState, Start, Length, Offset;
+        public int Index, SubRow, InputState, Start, Length, Offset, DecorationVersion;
         public required string Text;
         public required CanvasTextLayout Layout;
         public required CanvasCommandList Glyphs;
-        public required CanvasTextLayout Number;
+        public CanvasTextLayout? Number;
         public double NumberWidth;
 
         public void Dispose()
         {
             Glyphs.Dispose();
             Layout.Dispose();
-            Number.Dispose();
+            Number?.Dispose();
         }
     }
 
     private readonly List<SyntaxToken> _tokens = [];
+    private readonly List<WrapSlice> _wrapSliceScratch = [];
     private readonly Color[] _palette = new Color[12];
     private Row?[] _rows = [];
+    private readonly Dictionary<(int Line, int SubRow), Row> _wrappedRows = [];
+    private readonly List<(int Line, int SubRow)> _evictWrappedKeys = [];
+    private readonly Dictionary<int, CanvasTextLayout> _numberCache = [];
     private CanvasTextFormat? _format;
+    private string _resolvedFontFamily = "Consolas";
     internal string? FontSource => _format?.FontFamily;
-    private Color _background, _gutterBackground, _gutterForeground, _activeNumber, _divider, _selection, _current;
+    private Color _background, _gutterBackground, _gutterForeground, _activeNumber, _divider, _selection, _current, _accentColor;
+    private bool _paletteIsDark = true, _paletteHighContrast;
     private double _scale = 1, _pitch = 20, _advance = 8, _gutter, _baselineOffset;
+    private int _wrapCols;
     private readonly SortedList<int, int> _widthCounts = new() { [0] = 1 };
     private bool _contrastPreview;
     private int _lastFirst;
@@ -50,9 +60,12 @@ public sealed partial class CodeEditorControl
     private bool _boundsValid;
     private int _boundsLineCount, _boundsMaxWidth;
     private double _boundsViewWidth, _boundsViewHeight, _boundsPitch, _boundsAdvance, _boundsScale;
-    private bool _boundsShowLineNumbers;
+    private bool _boundsShowLineNumbers, _boundsWordWrap;
     private bool _caretVisible;
     private float _caretLeft = float.NaN, _caretTop = float.NaN;
+    private int? _pendingScrollLine;
+    private bool _pendingScrollLineCenter;
+    private bool _suppressScrollEvent;
 
     internal bool ContrastPreview
     {
@@ -79,16 +92,33 @@ public sealed partial class CodeEditorControl
             : CanvasTextAntialiasing.Grayscale;
 
     private double WidthAvailable => Math.Max(0, Viewport.ActualWidth - _gutter - 8);
-    private int FirstVisible => Math.Min(LineCount - 1, (int)(Vertical.Value / _pitch));
-    private int LastVisible => Math.Min(LineCount - 1, (int)((Vertical.Value + Viewport.ActualHeight) / _pitch));
+    private int FirstVisible => _projection.GetFirstLineAtOrAfterY(Vertical.Value);
+    private int LastVisible => _projection.GetLastLineAtOrBeforeY(Vertical.Value + Viewport.ActualHeight);
     private float Snap(double dip) => (float)(Math.Round(dip * _scale) / _scale);
     private int Visual(TextPosition pos) => TextMetrics.ColToVisualCol(_doc.Lines[pos.Line], pos.Col, TabSize);
+
+    private void OnViewportSizeChanged()
+    {
+        _boundsValid = false;
+        UpdateBounds();
+    }
+
+    private void OnScrollChanged()
+    {
+        if (_suppressScrollEvent) return;
+        DismissHover();
+        SyncGutterWidgets();
+        SyncViewZones();
+        Repaint();
+    }
 
     private void RefreshPalette()
     {
         if (_root is null) return;
         bool highContrast = _contrastPreview || _accessibility.HighContrast;
         bool isDark = !highContrast && ActualTheme != ElementTheme.Light;
+        _paletteIsDark = isDark;
+        _paletteHighContrast = highContrast;
         bool enabled = IsEnabled;
         string theme = highContrast ? "HighContrast" : isDark ? "Dark" : "Light";
         var syntaxDict = GetSyntaxThemeDictionary(theme);
@@ -222,6 +252,12 @@ public sealed partial class CodeEditorControl
                     : ProbeColor(ChromeProbe.Background,
                         isDark ? Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x09, 0x00, 0x00, 0x00)));
 
+        _accentColor = highContrast
+            ? _uiSettings.UIElementColor(UIElementType.Highlight)
+            : AccentProbe.Background is SolidColorBrush ab && ab.Color.A > 0
+                ? ab.Color
+                : _uiSettings.GetColorValue(UIColorType.Accent);
+
         _selection = !enabled
             ? Colors.Transparent
             : ResolveOverrideOrDefault("CodeEditorSelectionBrush", () =>
@@ -229,9 +265,7 @@ public sealed partial class CodeEditorControl
                 if (highContrast)
                     return WithOpacity(_uiSettings.UIElementColor(UIElementType.Highlight), 0.45);
                 double opacity = isDark ? 0.38 : 0.28;
-                if (AccentProbe.Background is SolidColorBrush accentBrush && accentBrush.Color.A > 0)
-                    return WithOpacity(accentBrush.Color, accentBrush.Opacity * opacity);
-                return WithOpacity(_uiSettings.GetColorValue(UIColorType.Accent), opacity);
+                return WithOpacity(_accentColor, opacity);
             });
 
         Color caretColor = !enabled
@@ -480,6 +514,16 @@ public sealed partial class CodeEditorControl
     {
         foreach (var row in _rows) row?.Dispose();
         Array.Clear(_rows);
+        ClearWrappedLayouts();
+        foreach (var num in _numberCache.Values) num.Dispose();
+        _numberCache.Clear();
+        DisposeGutterDrawCaches();
+    }
+
+    private void ClearWrappedLayouts()
+    {
+        foreach (var row in _wrappedRows.Values) row.Dispose();
+        _wrappedRows.Clear();
     }
 
     private void CreateResources(CanvasControl sender, CanvasCreateResourcesEventArgs args) => ResetFormat();
@@ -494,9 +538,11 @@ public sealed partial class CodeEditorControl
             ? FontSize
             : TryFindHostDouble("CodeEditorFontSize", out double hostSize) ? hostSize : FontSize;
         _pitch = Math.Max(1, Math.Round(effectiveFontSize * 1.5));
+        _projection.SetPitch(_pitch);
+        _resolvedFontFamily = ResolveFontFamily();
         _format = new CanvasTextFormat
         {
-            FontFamily = ResolveFontFamily(),
+            FontFamily = _resolvedFontFamily,
             FontSize = (float)effectiveFontSize,
             WordWrapping = CanvasWordWrapping.NoWrap
         };
@@ -505,6 +551,8 @@ public sealed partial class CodeEditorControl
         _baselineOffset = (_pitch - sample.LayoutBounds.Height) / 2;
         _format.IncrementalTabStop = (float)(TabSize * _advance);
         Caret.Height = _pitch;
+        _wrapCols = 0;
+        _boundsValid = false;
         UpdateBounds();
         EnsureCaretVisible();
     }
@@ -523,6 +571,7 @@ public sealed partial class CodeEditorControl
             if (remove && count <= 1) _widthCounts.Remove(width);
             else _widthCounts[width] = count + (remove ? -1 : 1);
         }
+        if (_widthCounts.Count == 0) _widthCounts[0] = 1;
     }
 
     private const double ScrollBarThickness = 12;
@@ -546,6 +595,7 @@ public sealed partial class CodeEditorControl
         double viewW = Viewport.ActualWidth;
         double viewH = Viewport.ActualHeight;
         bool showLineNumbers = ShowLineNumbers;
+        bool wordWrap = WordWrap;
 
         if (_boundsValid &&
             _boundsLineCount == lineCount &&
@@ -553,6 +603,7 @@ public sealed partial class CodeEditorControl
             _boundsViewWidth == viewW &&
             _boundsViewHeight == viewH &&
             _boundsShowLineNumbers == showLineNumbers &&
+            _boundsWordWrap == wordWrap &&
             _boundsPitch == _pitch &&
             _boundsAdvance == _advance &&
             _boundsScale == _scale)
@@ -567,16 +618,35 @@ public sealed partial class CodeEditorControl
         _boundsViewWidth = viewW;
         _boundsViewHeight = viewH;
         _boundsShowLineNumbers = showLineNumbers;
+        _boundsWordWrap = wordWrap;
         _boundsPitch = _pitch;
         _boundsAdvance = _advance;
         _boundsScale = _scale;
 
-        _gutter = showLineNumbers ? Snap(20 + Math.Max(2, CountDigits(lineCount)) * _advance) : 0;
-        double contentHeight = lineCount * _pitch;
-        double contentWidth = maxWidth * _advance + 8;
+        _gutter = ComputeGutterLayout();
+        UpdateViewportClips();
+
+        if (wordWrap)
+        {
+            double textW = Math.Max(_advance, WidthAvailable - ScrollBarThickness - 4);
+            int nextWrapCols = Math.Max(1, (int)Math.Floor(textW / _advance));
+            if (nextWrapCols != _wrapCols)
+            {
+                _wrapCols = nextWrapCols;
+                ClearWrappedLayouts();
+                var counts = new int[lineCount];
+                int tab = TabSize;
+                for (int i = 0; i < lineCount; i++)
+                    counts[i] = WordWrapMetrics.CountWrappedRows(_doc.Lines[i], _wrapCols, tab);
+                _projection.SetAllVisualRowCounts(counts);
+            }
+        }
+
+        double contentHeight = _projection.TotalHeight;
+        double contentWidth = wordWrap ? 0 : maxWidth * _advance + 8;
         bool vertical = contentHeight > viewH;
         double textWidth = Math.Max(0, WidthAvailable - (vertical ? ScrollBarThickness : 0));
-        bool horizontal = contentWidth > textWidth;
+        bool horizontal = !wordWrap && contentWidth > textWidth;
         if (horizontal && !vertical && contentHeight + ScrollBarThickness > viewH)
         {
             vertical = true;
@@ -584,50 +654,95 @@ public sealed partial class CodeEditorControl
         }
         double viewHeight = Math.Max(0, viewH - (horizontal ? ScrollBarThickness : 0));
 
-        Vertical.ViewportSize = viewHeight;
-        Vertical.SmallChange = _pitch;
-        Vertical.LargeChange = viewHeight;
-        Vertical.Maximum = vertical ? Math.Max(0, contentHeight - viewHeight) : 0;
-        Vertical.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
-        Vertical.Margin = new Thickness(0, 0, 0, horizontal ? ScrollBarThickness : 0);
+        _suppressScrollEvent = true;
+        try
+        {
+            Vertical.ViewportSize = viewHeight;
+            Vertical.SmallChange = _pitch;
+            Vertical.LargeChange = viewHeight;
+            Vertical.Maximum = vertical ? Math.Max(0, contentHeight - viewHeight) : 0;
+            if (Vertical.Value > Vertical.Maximum) Vertical.Value = Vertical.Maximum;
+            Vertical.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
+            Vertical.Margin = new Thickness(0, 0, 0, horizontal ? ScrollBarThickness : 0);
 
-        Horizontal.ViewportSize = textWidth;
-        Horizontal.SmallChange = _advance;
-        Horizontal.LargeChange = textWidth;
-        Horizontal.Maximum = horizontal ? Math.Max(0, contentWidth - textWidth) : 0;
-        Horizontal.Visibility = horizontal ? Visibility.Visible : Visibility.Collapsed;
-        Horizontal.Margin = new Thickness(_gutter, 0, vertical ? ScrollBarThickness : 0, 0);
+            Horizontal.ViewportSize = textWidth;
+            Horizontal.SmallChange = _advance;
+            Horizontal.LargeChange = textWidth;
+            Horizontal.Maximum = horizontal ? Math.Max(0, contentWidth - textWidth) : 0;
+            if (wordWrap || Horizontal.Value > Horizontal.Maximum) Horizontal.Value = Math.Min(Horizontal.Value, Horizontal.Maximum);
+            Horizontal.Visibility = horizontal ? Visibility.Visible : Visibility.Collapsed;
+            Horizontal.Margin = new Thickness(_gutter, 0, vertical ? ScrollBarThickness : 0, 0);
+        }
+        finally
+        {
+            _suppressScrollEvent = false;
+        }
 
         int size = (int)Math.Ceiling(viewH / _pitch) + 5;
         if (_rows.Length != size)
         {
-            ClearLayouts();
+            foreach (var r in _rows) r?.Dispose();
             _rows = new Row?[size];
         }
+
+        SyncGutterWidgets();
+        SyncViewZones();
+        TryApplyPendingScroll();
         if (repaint) Repaint();
     }
 
-    /// <summary>Places the given line at the top or center without changing the selection.</summary>
+    /// <summary>Places the given line at the top or center without changing the selection. Defers cleanly if not yet laid out.</summary>
     public void ScrollToLine(int lineIndex, bool center = false)
     {
-        double y = Math.Clamp(lineIndex, 0, LineCount - 1) * _pitch;
+        int clamped = Math.Clamp(lineIndex, 0, LineCount - 1);
+        if (!IsLoaded || Viewport is null || Viewport.ActualHeight <= 0)
+        {
+            _pendingScrollZoneId = null;
+            _pendingScrollLine = clamped;
+            _pendingScrollLineCenter = center;
+            return;
+        }
+
+        _pendingScrollLine = null;
+        double y = _projection.GetLineTop(clamped);
         if (center) y -= (Viewport.ActualHeight - _pitch) / 2;
         Vertical.Value = Math.Clamp(y, 0, Vertical.Maximum);
+    }
+
+    private void TryApplyPendingScroll()
+    {
+        if (!IsLoaded || Viewport is null || Viewport.ActualHeight <= 0) return;
+
+        if (_pendingScrollLine is int line)
+        {
+            bool center = _pendingScrollLineCenter;
+            _pendingScrollLine = null;
+            ScrollToLine(line, center);
+        }
+        else if (_pendingScrollZoneId is int zoneId)
+        {
+            bool center = _pendingScrollZoneCenter;
+            _pendingScrollZoneId = null;
+            if (_viewZonesById.TryGetValue(zoneId, out var zone))
+                ScrollToViewZone(zone, center);
+        }
     }
 
     private void EnsureCaretVisible(bool repaint = true)
     {
         if (Viewport is null || Viewport.ActualHeight <= 0) return;
-        double y = _doc.Caret.Line * _pitch;
-        double x = Visual(_doc.Caret) * _advance;
+        var bounds = GetDocumentPositionRect(_doc.Caret);
         static double Reveal(double scroll, double start, double length, double viewport) =>
             Math.Min(start, Math.Max(scroll, start + length - viewport));
         double height = Math.Max(_pitch, Viewport.ActualHeight - (Horizontal.Visibility == Visibility.Visible ? ScrollBarThickness : 0));
         double width = Math.Max(4, WidthAvailable - (Vertical.Visibility == Visibility.Visible ? ScrollBarThickness : 0));
-        double nextV = Reveal(Vertical.Value, y, _pitch, height);
-        if (Math.Abs(nextV - Vertical.Value) > 0.0001) Vertical.Value = nextV;
-        double nextH = Reveal(Horizontal.Value, x, 4, width);
-        if (Math.Abs(nextH - Horizontal.Value) > 0.0001) Horizontal.Value = nextH;
+        double nextV = Reveal(Vertical.Value, bounds.Y, _pitch, height);
+        if (Math.Abs(nextV - Vertical.Value) > 0.0001) Vertical.Value = Math.Clamp(nextV, 0, Vertical.Maximum);
+        if (!WordWrap)
+        {
+            double nextH = Reveal(Horizontal.Value, bounds.X, 4, width);
+            if (Math.Abs(nextH - Horizontal.Value) > 0.0001) Horizontal.Value = Math.Clamp(nextH, 0, Horizontal.Maximum);
+        }
         if (repaint) Repaint();
     }
 
@@ -638,8 +753,60 @@ public sealed partial class CodeEditorControl
         _surface.Invalidate();
     }
 
+    private Rect GetDocumentPositionRect(TextPosition pos)
+    {
+        pos = _doc.Clamp(pos);
+        string line = _doc.Lines[pos.Line];
+        double lineTop = _projection.GetLineTop(pos.Line);
+        if (!WordWrap || _wrapCols <= 0)
+        {
+            double x = TextMetrics.ColToVisualCol(line, pos.Col, TabSize) * _advance;
+            return new Rect(x, lineTop, _advance, _pitch);
+        }
+
+        WordWrapMetrics.ComputeSlices(line, _wrapCols, TabSize, _wrapSliceScratch);
+        var (subRow, localCol) = WordWrapMetrics.FindSubRow(_wrapSliceScratch, pos.Col);
+        var slice = _wrapSliceScratch[subRow];
+        double wx = TextMetrics.ColToVisualCol(line.AsSpan(slice.Start, slice.Length), localCol, TabSize) * _advance;
+        return new Rect(wx, lineTop + subRow * _pitch, _advance, _pitch);
+    }
+
+    /// <summary>Returns the viewport-relative bounding box in DIPs of a character cell.</summary>
+    public Rect GetPositionBounds(TextPosition pos)
+    {
+        pos = _doc.Clamp(pos);
+        var docRect = GetDocumentPositionRect(pos);
+        double vx = _gutter + 8 + docRect.X - (WordWrap ? 0 : Horizontal.Value);
+        double vy = docRect.Y - Vertical.Value;
+
+        if (!WordWrap && _rows.Length > 0 && _rows[pos.Line % _rows.Length] is { } row &&
+            row.Index == pos.Line && ReferenceEquals(row.Text, _doc.Lines[pos.Line]))
+        {
+            vx = ColumnX(row, pos.Col);
+        }
+        else if (WordWrap)
+        {
+            WordWrapMetrics.ComputeSlices(_doc.Lines[pos.Line], Math.Max(1, _wrapCols), TabSize, _wrapSliceScratch);
+            var (subRow, _) = WordWrapMetrics.FindSubRow(_wrapSliceScratch, pos.Col);
+            if (_wrappedRows.TryGetValue((pos.Line, subRow), out var wrow) && ReferenceEquals(wrow.Text, _doc.Lines[pos.Line]))
+                vx = ColumnX(wrow, pos.Col);
+        }
+
+        return new Rect(vx, vy, _advance, _pitch);
+    }
+
     private void PositionCaret()
     {
+        if (SelectionMode == EditorSelectionMode.LineCursor || IsInputLocked)
+        {
+            if (_caretVisible || Caret.Visibility != Visibility.Collapsed)
+            {
+                _caretVisible = false;
+                Caret.Visibility = Visibility.Collapsed;
+            }
+            return;
+        }
+
         var pos = _doc.Caret;
         if (!_focused || pos.Line < FirstVisible || pos.Line > LastVisible)
         {
@@ -650,11 +817,10 @@ public sealed partial class CodeEditorControl
             }
             return;
         }
-        double x = _gutter + 8 + Visual(pos) * _advance - Horizontal.Value;
-        if (_rows.Length > 0 && _rows[pos.Line % _rows.Length] is { } row &&
-            row.Index == pos.Line && ReferenceEquals(row.Text, _doc.Lines[pos.Line]))
-            x = ColumnX(row, pos.Col);
-        double y = pos.Line * _pitch - Vertical.Value;
+
+        var bounds = GetPositionBounds(pos);
+        double x = bounds.X;
+        double y = bounds.Y;
         bool visible = _focused && x >= _gutter && x + 2 <= Viewport.ActualWidth &&
             y >= 0 && y + _pitch <= Viewport.ActualHeight;
         if (_caretVisible != visible)
@@ -680,10 +846,27 @@ public sealed partial class CodeEditorControl
     private void ResetBlink(bool positionCaret = true)
     {
         if (_blink.IsRunning) _blink.Stop();
-        double targetOpacity = _focused ? 1 : 0;
+        bool showCaret = _focused && SelectionMode == EditorSelectionMode.Caret && !IsInputLocked;
+        double targetOpacity = showCaret ? 1 : 0;
         if (Caret.Opacity != targetOpacity) Caret.Opacity = targetOpacity;
         if (positionCaret) PositionCaret();
-        if (_focused && IsLoaded) _blink.Start();
+        if (showCaret && IsLoaded) _blink.Start();
+    }
+
+    private CanvasTextLayout GetLineNumberLayout(CanvasControl sender, int lineIndex)
+    {
+        if (!WordWrap && _rows.Length > 0 && _rows[lineIndex % _rows.Length] is { } row &&
+            row.Index == lineIndex && row.Number is not null)
+        {
+            return row.Number;
+        }
+
+        if (_numberCache.TryGetValue(lineIndex, out var cached))
+            return cached;
+
+        var created = new CanvasTextLayout(sender, (lineIndex + 1).ToString(), _format, 1024, (float)_pitch);
+        _numberCache[lineIndex] = created;
+        return created;
     }
 
     private Row GetRow(CanvasControl sender, int i, int firstCol, int visible)
@@ -691,7 +874,8 @@ public sealed partial class CodeEditorControl
         ref var slot = ref _rows[i % _rows.Length];
         string line = _doc.Lines[i];
         int state = _syntax.StateAt(i, _lexer);
-        if (slot is not null && slot.Index == i && ReferenceEquals(slot.Text, line) && slot.InputState == state &&
+        if (slot is not null && slot.Index == i && ReferenceEquals(slot.Text, line) &&
+            slot.InputState == state && slot.DecorationVersion == _decorationVersion &&
             (line.Length <= TextMetrics.WindowThreshold ||
              (slot.Start == 0 || slot.Offset <= firstCol) &&
              (slot.Start + slot.Length == line.Length || slot.Offset + slot.Length >= firstCol + visible)))
@@ -704,20 +888,104 @@ public sealed partial class CodeEditorControl
         slot?.Dispose();
         slot = null;
         var (start, length, offset) = TextMetrics.ComputeHorizontalWindow(line, firstCol, visible, TabSize);
+        var built = BuildRow(sender, i, 0, line, state, start, length, offset, includeNumber: true);
+        return slot = built;
+    }
+
+    private Row GetWrappedRow(CanvasControl sender, int i, int subRow, string line, int state, WrapSlice slice)
+    {
+        var key = (i, subRow);
+        if (_wrappedRows.TryGetValue(key, out var cached) &&
+            ReferenceEquals(cached.Text, line) &&
+            cached.InputState == state &&
+            cached.Start == slice.Start &&
+            cached.Length == slice.Length &&
+            cached.DecorationVersion == _decorationVersion)
+        {
+            Metrics.Hits++;
+            return cached;
+        }
+
+        Metrics.Misses++;
+        cached?.Dispose();
+        var built = BuildRow(sender, i, subRow, line, state, slice.Start, slice.Length, 0, includeNumber: false);
+        _wrappedRows[key] = built;
+        return built;
+    }
+
+    private Row BuildRow(
+        CanvasControl sender,
+        int i,
+        int subRow,
+        string line,
+        int state,
+        int start,
+        int length,
+        int offset,
+        bool includeNumber)
+    {
         var layout = new CanvasTextLayout(sender, line.Substring(start, length), _format, 1_000_000, (float)_pitch);
         _tokens.Clear();
-        if (line.Length > TextMetrics.WindowThreshold && _lexer is BuiltInSyntaxHighlighter builtIn)
+        if (!WordWrap && line.Length > TextMetrics.WindowThreshold && _lexer is BuiltInSyntaxHighlighter builtIn)
             builtIn.TokenizeWindow(line, state, _tokens, start, start + length);
         else
             _lexer.TokenizeLine(i, line, state, _tokens);
+
+        var customPalette = _lexer as ISyntaxStylePalette;
         foreach (var token in _tokens)
         {
             int a = Math.Max(start, token.Start);
             int b = Math.Min(start + length, token.Start + token.Length);
-            if (a >= b || (int)token.Class >= _palette.Length) continue;
-            layout.SetColor(a - start, b - a, _palette[(int)token.Class]);
-            if (token.Class == TokenClass.Comment) layout.SetFontStyle(a - start, b - a, FontStyle.Italic);
+            if (a >= b) continue;
+
+            int localStart = a - start;
+            int localLen = b - a;
+            Color color;
+            if (token.PaletteSlot != 0 && customPalette is not null &&
+                customPalette.TryGetColor(token.PaletteSlot, _paletteIsDark, _paletteHighContrast, out uint argb))
+            {
+                color = Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+            }
+            else if ((int)token.Class < _palette.Length)
+            {
+                color = _palette[(int)token.Class];
+            }
+            else
+            {
+                color = _palette[0];
+            }
+
+            layout.SetColor(localStart, localLen, color);
+
+            if ((token.Style & TokenStyle.Bold) != 0)
+                layout.SetFontWeight(localStart, localLen, FontWeights.Bold);
+
+            if ((token.Style & TokenStyle.Italic) != 0 ||
+                ((token.Style & TokenStyle.Regular) == 0 && token.Class == TokenClass.Comment))
+                layout.SetFontStyle(localStart, localLen, FontStyle.Italic);
+
+            if ((token.Style & TokenStyle.Underline) != 0)
+                layout.SetUnderline(localStart, localLen, true);
         }
+
+        // Apply inline Foreground and Underline RangeDecorations to the text layout.
+        if (_rangeDecorationsByLine.TryGetValue(i, out var lineDecs))
+        {
+            foreach (var dec in lineDecs)
+            {
+                if (dec.Kind is not (DecorationKind.Foreground or DecorationKind.Underline)) continue;
+                int decStart = i == dec.Start.Line ? dec.Start.Col : 0;
+                int decEnd = i == dec.End.Line ? dec.End.Col : line.Length;
+                int a = Math.Max(start, decStart);
+                int b = Math.Min(start + length, decEnd);
+                if (a >= b) continue;
+                if (dec.Kind == DecorationKind.Foreground)
+                    layout.SetColor(a - start, b - a, dec.Color);
+                else
+                    layout.SetUnderline(a - start, b - a, true);
+            }
+        }
+
         // Record the glyph runs once. Replaying the command list avoids
         // repeating the DirectWrite walk for every token on every frame.
         var glyphs = new CanvasCommandList(sender);
@@ -726,20 +994,33 @@ public sealed partial class CodeEditorControl
             recording.TextAntialiasing = SurfaceTextAntialiasing;
             recording.DrawTextLayout(layout, 0, 0, _palette[0]);
         }
-        var number = new CanvasTextLayout(sender, (i + 1).ToString(), _format, 1024, (float)_pitch);
-        return slot = new Row
+
+        CanvasTextLayout? number = includeNumber
+            ? new CanvasTextLayout(sender, (i + 1).ToString(), _format, 1024, (float)_pitch)
+            : null;
+        return new Row
         {
-            Index = i, Text = line, InputState = state, Start = start, Length = length, Offset = offset,
-            Layout = layout, Glyphs = glyphs, Number = number, NumberWidth = number.LayoutBounds.Width
+            Index = i,
+            SubRow = subRow,
+            Text = line,
+            InputState = state,
+            Start = start,
+            Length = length,
+            Offset = offset,
+            DecorationVersion = _decorationVersion,
+            Layout = layout,
+            Glyphs = glyphs,
+            Number = number,
+            NumberWidth = number?.LayoutBounds.Width ?? 0
         };
     }
 
-    private double Origin(Row row) => _gutter + 8 + row.Offset * _advance - Horizontal.Value;
+    private double Origin(Row row) => _gutter + 8 + row.Offset * _advance - (WordWrap ? 0 : Horizontal.Value);
 
     private double ColumnX(Row row, int col)
     {
         if (col < row.Start || col > row.Start + row.Length)
-            return _gutter + 8 + TextMetrics.ColToVisualCol(row.Text, col, TabSize) * _advance - Horizontal.Value;
+            return _gutter + 8 + TextMetrics.ColToVisualCol(row.Text, col, TabSize) * _advance - (WordWrap ? 0 : Horizontal.Value);
         return Origin(row) + (row.Length == 0 ? 0 : row.Layout.GetCaretPosition(col - row.Start, false).X);
     }
 
@@ -747,6 +1028,7 @@ public sealed partial class CodeEditorControl
     // rapid wheel or thumb changes. Never scan a distant unseen prefix here.
     private void QueueAdjacentRow(int first, int last)
     {
+        if (WordWrap) return;
         _prefetchLine = first >= _lastFirst ? last + 1 : first - 1;
         _lastFirst = first;
         if (_prefetchQueued || _prefetchLine < 0 || _prefetchLine >= LineCount) return;
@@ -757,7 +1039,7 @@ public sealed partial class CodeEditorControl
     {
         _prefetchQueued = false;
         int line = _prefetchLine;
-        if (_surface is null || _format is null || !_surface.ReadyToDraw ||
+        if (WordWrap || _surface is null || _format is null || !_surface.ReadyToDraw ||
             line < 0 || line >= LineCount || (line != FirstVisible - 1 && line != LastVisible + 1) ||
             _doc.Lines[line].Length > TextMetrics.WindowThreshold || !_syntax.HasInput(line)) return;
         GetRow(_surface, line, 0, 0);
@@ -773,11 +1055,17 @@ public sealed partial class CodeEditorControl
     {
         if (_format is null || _rows.Length == 0 || sender != _surface) return;
         long timestamp = Stopwatch.GetTimestamp();
+        if (_numberCache.Count > 512)
+        {
+            foreach (var old in _numberCache.Values) old.Dispose();
+            _numberCache.Clear();
+        }
+        TrimGutterDrawCachesBeforeDraw();
         var ds = args.DrawingSession;
         ds.Clear(_background);
         ds.TextAntialiasing = SurfaceTextAntialiasing;
         int first = FirstVisible, last = LastVisible;
-        int firstCol = (int)(Horizontal.Value / _advance);
+        int firstCol = WordWrap ? 0 : (int)(Horizontal.Value / _advance);
         int visible = (int)Math.Ceiling(WidthAvailable / _advance) + 2;
         _syntax.EnsureValidThrough(last, _doc, _lexer);
         double height = Viewport.ActualHeight, width = Viewport.ActualWidth;
@@ -785,37 +1073,94 @@ public sealed partial class CodeEditorControl
         int active = _doc.Caret.Line;
         var start = SelectionStart;
         var end = SelectionEnd;
-        // With no horizontal offset every glyph starts inside the text area.
-        // The opaque gutter also covers any italic overhang.
-        double scrollX = Horizontal.Value;
+        double scrollX = WordWrap ? 0 : Horizontal.Value;
+        bool isLineCursor = SelectionMode == EditorSelectionMode.LineCursor;
+
         using (scrollX == 0 ? null : ds.CreateLayer(1, new Rect(_gutter, 0, Math.Max(0, width - _gutter), height)))
         {
-            if (HighlightCurrentLine)
-                ds.FillRectangle(new Rect(_gutter, Snap(active * _pitch - scroll), width, _pitch), _current);
             for (int i = first; i <= last; i++)
             {
-                var row = GetRow(sender, i, firstCol, visible);
-                double y = i * _pitch - scroll;
-                if (HasSelection && i >= start.Line && i <= end.Line)
+                double lineTop = _projection.GetLineTop(i) - scroll;
+                double lineCodeH = _projection.GetLineCodeHeight(i);
+
+                // Per-line background decoration (drawn behind current-line and selection).
+                bool hasDec = _lineDecorations.TryGetValue(i, out var lineDec);
+                if (hasDec && lineDec.Background is { } decBg)
                 {
-                    double left = ColumnX(row, i == start.Line ? start.Col : 0);
-                    double right = i == end.Line ? ColumnX(row, end.Col) : ColumnX(row, row.Text.Length) + _advance;
-                    if (right > left) ds.FillRectangle(new Rect(Snap(left), Snap(y), right - left, _pitch), _selection);
+                    ds.FillRectangle(new Rect(_gutter, Snap(lineTop), Math.Max(0, width - _gutter), lineCodeH), decBg);
                 }
-                ds.DrawImage(row.Glyphs, Snap(_gutter + 8 + row.Offset * _advance - scrollX), Snap(y + _baselineOffset));
+
+                if (HighlightCurrentLine && i == active)
+                {
+                    ds.FillRectangle(new Rect(_gutter, Snap(lineTop), Math.Max(0, width - _gutter), lineCodeH), _current);
+                }
+
+                if (!WordWrap)
+                {
+                    var row = GetRow(sender, i, firstCol, visible);
+                    DrawRowVisuals(ds, sender, row, i, lineTop, start, end, scrollX);
+                }
+                else
+                {
+                    string line = _doc.Lines[i];
+                    int state = _syntax.StateAt(i, _lexer);
+                    WordWrapMetrics.ComputeSlices(line, Math.Max(1, _wrapCols), TabSize, _wrapSliceScratch);
+                    for (int s = 0; s < _wrapSliceScratch.Count; s++)
+                    {
+                        double subY = lineTop + s * _pitch;
+                        if (subY + _pitch < 0 || subY > height) continue;
+                        var row = GetWrappedRow(sender, i, s, line, state, _wrapSliceScratch[s]);
+                        DrawRowVisuals(ds, sender, row, i, subY, start, end, 0);
+                    }
+                }
             }
         }
+
         if (_gutter > 0)
         {
             ds.TextAntialiasing = GutterTextAntialiasing;
             if (_gutterBackground.A > 0)
                 ds.FillRectangle(new Rect(0, 0, _gutter, height), _gutterBackground);
-            ds.FillRectangle(new Rect(_gutter - 1 / _scale, 0, 1 / _scale, height), _divider);
+
+            // Per-line gutter tints and left accent stripes.
             for (int i = first; i <= last; i++)
             {
-                var row = _rows[i % _rows.Length]!;
-                ds.DrawTextLayout(row.Number, Snap(_gutter - 10 - row.NumberWidth),
-                    Snap(i * _pitch - scroll + _baselineOffset), i == active ? _activeNumber : _gutterForeground);
+                double lineTop = _projection.GetLineTop(i) - scroll;
+                double lineCodeH = _projection.GetLineCodeHeight(i);
+                bool hasDec = _lineDecorations.TryGetValue(i, out var lineDec);
+
+                Color? gutterTint = hasDec ? (lineDec.GutterBackground ?? lineDec.Background) : null;
+                if (gutterTint is { } gt)
+                    ds.FillRectangle(new Rect(0, Snap(lineTop), _gutter, lineCodeH), gt);
+                if (HighlightCurrentLine && isLineCursor && i == active)
+                    ds.FillRectangle(new Rect(0, Snap(lineTop), _gutter, lineCodeH), _current);
+
+                Color? accent = hasDec && lineDec.AccentBar is { } customAccent
+                    ? customAccent
+                    : (isLineCursor && i == active ? _accentColor : null);
+                if (accent is { } barColor)
+                {
+                    double barW = hasDec && lineDec.AccentBarWidth > 0 ? lineDec.AccentBarWidth : 2;
+                    ds.FillRectangle(new Rect(0, Snap(lineTop), barW, lineCodeH), barColor);
+                }
+            }
+
+            ds.FillRectangle(new Rect(_gutter - 1 / _scale, 0, 1 / _scale, height), _divider);
+            DrawGutterLanes(ds, sender, first, last, scroll, active);
+        }
+
+        if (WordWrap && _wrappedRows.Count > 256)
+        {
+            _evictWrappedKeys.Clear();
+            foreach (var key in _wrappedRows.Keys)
+            {
+                if (key.Line < first - 4 || key.Line > last + 4)
+                    _evictWrappedKeys.Add(key);
+            }
+            foreach (var key in _evictWrappedKeys)
+            {
+                _wrappedRows[key].Dispose();
+                _wrappedRows.Remove(key);
             }
         }
 
@@ -827,6 +1172,101 @@ public sealed partial class CodeEditorControl
         {
             Metrics.Open = Stopwatch.GetElapsedTime(_loadStart).TotalMilliseconds;
             _loadStart = 0;
+        }
+    }
+
+    private void DrawRowVisuals(
+        CanvasDrawingSession ds,
+        CanvasControl sender,
+        Row row,
+        int lineIndex,
+        double y,
+        TextPosition selStart,
+        TextPosition selEnd,
+        double scrollX)
+    {
+        // Range highlight decorations (drawn behind selection and text).
+        bool hasLineRangeDecs = _rangeDecorationsByLine.TryGetValue(lineIndex, out var lineDecs);
+        if (hasLineRangeDecs && lineDecs is not null)
+        {
+            foreach (var dec in lineDecs)
+            {
+                if (dec.Kind != DecorationKind.Highlight) continue;
+                DrawRangeRect(ds, row, lineIndex, y, dec.Start, dec.End, dec.Color, extendToLineEnd: false);
+            }
+        }
+
+        if (HasSelection && lineIndex >= selStart.Line && lineIndex <= selEnd.Line)
+        {
+            DrawRangeRect(ds, row, lineIndex, y, selStart, selEnd, _selection, extendToLineEnd: true);
+        }
+
+        ds.DrawImage(row.Glyphs, Snap(_gutter + 8 + row.Offset * _advance - scrollX), Snap(y + _baselineOffset));
+
+        // Squiggle decorations (drawn under text).
+        if (hasLineRangeDecs && lineDecs is not null)
+        {
+            foreach (var dec in lineDecs)
+            {
+                if (dec.Kind != DecorationKind.Squiggle) continue;
+                int decStart = lineIndex == dec.Start.Line ? dec.Start.Col : 0;
+                int decEnd = lineIndex == dec.End.Line ? dec.End.Col : row.Text.Length;
+                int a = Math.Max(row.Start, decStart);
+                int b = Math.Min(row.Start + row.Length, decEnd);
+                if (a >= b) continue;
+                double left = ColumnX(row, a);
+                double right = ColumnX(row, b);
+                if (right > left) DrawSquiggle(ds, left, right, y + _pitch - 2.5, dec.Color);
+            }
+        }
+    }
+
+    private void DrawRangeRect(
+        CanvasDrawingSession ds,
+        Row row,
+        int lineIndex,
+        double y,
+        TextPosition rangeStart,
+        TextPosition rangeEnd,
+        Color color,
+        bool extendToLineEnd)
+    {
+        int rStart = lineIndex == rangeStart.Line ? rangeStart.Col : 0;
+        int rEnd = lineIndex == rangeEnd.Line ? rangeEnd.Col : row.Text.Length;
+        int rowEnd = row.Start + row.Length;
+        int a = Math.Max(row.Start, rStart);
+        int b = Math.Min(rowEnd, rEnd);
+        bool extendsPast = extendToLineEnd && lineIndex < rangeEnd.Line && rowEnd == row.Text.Length;
+        if (a >= b && !extendsPast) return;
+
+        double left = ColumnX(row, a);
+        double right = extendsPast ? ColumnX(row, rowEnd) + _advance : ColumnX(row, b);
+        if (right > left)
+            ds.FillRectangle(new Rect(Snap(left), Snap(y), right - left, _pitch), color);
+    }
+
+    private static void DrawSquiggle(
+        CanvasDrawingSession ds,
+        double left,
+        double right,
+        double baselineY,
+        Color color)
+    {
+        const float step = 3f;
+        const float amp = 1.5f;
+        float x = (float)left;
+        float end = (float)right;
+        float y = (float)baselineY;
+        float prevY = y;
+        bool up = true;
+        while (x < end)
+        {
+            float nextX = Math.Min(end, x + step);
+            float nextY = up ? y - amp : y + amp;
+            ds.DrawLine(new Vector2(x, prevY), new Vector2(nextX, nextY), color, 1.1f);
+            x = nextX;
+            prevY = nextY;
+            up = !up;
         }
     }
 }

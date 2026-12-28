@@ -15,9 +15,9 @@ fix(rendering): refresh the palette when the theme changes
 
 ## Scope and Architecture Rules
 
-- Keep the library focused on code editing, a line-number gutter, and pluggable syntax highlighting.
-- Do not add file trees, tabs, LSP clients, IntelliSense popups, Git diff views, or WebView2.
-- Keep document storage, selection math, undo logic, and syntax lexers in pure C# with no WinUI references.
+- Keep the library focused on code editing, pluggable syntax highlighting, and generic host extension seams (decorations, composable gutter lanes, word wrap, interstitial view zones, and input hooks).
+- Do not add domain features (file trees, tabs, LSP clients, IntelliSense popups, `.http` runners, Git diff parsers, review workflow state, or WebView2) to the core library.
+- Keep document storage, selection math, height projection, word-wrap geometry, undo logic, and syntax lexers in pure C# with no WinUI references.
 - Apply syntax colors at render time only. Do not mutate document text to apply formatting.
 - Keep hot paths allocation-light. Do not call `GetText()`, copy all lines, or measure every line on a keystroke or scroll frame.
 

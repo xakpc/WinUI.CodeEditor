@@ -33,8 +33,34 @@ public enum TokenClass : byte
     Attribute
 }
 
+/// <summary>Optional font and text-decoration flags for a syntax token.</summary>
+[Flags]
+public enum TokenStyle : byte
+{
+    /// <summary>Use default styling for the token class (comments render italic by default).</summary>
+    None = 0,
+    /// <summary>Render the token with bold font weight.</summary>
+    Bold = 1,
+    /// <summary>Render the token with italic font style.</summary>
+    Italic = 2,
+    /// <summary>Render the token with an underline.</summary>
+    Underline = 4,
+    /// <summary>Explicitly force normal upright style even for roles that default to italic.</summary>
+    Regular = 8
+}
+
 /// <summary>UTF-16 span within one logical line.</summary>
-public readonly record struct SyntaxToken(int Start, int Length, TokenClass Class);
+/// <param name="Start">Zero-based UTF-16 start column within the line.</param>
+/// <param name="Length">Span length in UTF-16 code units.</param>
+/// <param name="Class">Semantic token role for default theme color lookup.</param>
+/// <param name="Style">Optional font weight, italic, and underline flags.</param>
+/// <param name="PaletteSlot">Optional custom palette slot (1..255) resolved via <see cref="ISyntaxStylePalette"/>; 0 uses <paramref name="Class"/>.</param>
+public readonly record struct SyntaxToken(
+    int Start,
+    int Length,
+    TokenClass Class,
+    TokenStyle Style = TokenStyle.None,
+    byte PaletteSlot = 0);
 
 /// <summary>Grammar used for tokenization.</summary>
 public enum SyntaxLanguage

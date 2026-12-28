@@ -10,6 +10,19 @@ public interface ISyntaxHighlighter
     int TokenizeLine(int lineIndex, ReadOnlySpan<char> line, int stateIn, List<SyntaxToken> tokens);
 }
 
+/// <summary>
+/// Optional interface implemented by an <see cref="ISyntaxHighlighter"/> to supply custom ARGB
+/// colors for non-zero <see cref="SyntaxToken.PaletteSlot"/> values.
+/// </summary>
+public interface ISyntaxStylePalette
+{
+    /// <summary>
+    /// Resolves a custom palette slot to a packed <c>0xAARRGGBB</c> color for the current theme.
+    /// Return <c>false</c> to fall back to the token's <see cref="TokenClass"/> brush.
+    /// </summary>
+    bool TryGetColor(byte paletteSlot, bool isDark, bool isHighContrast, out uint argb);
+}
+
 /// <summary>Shared immutable adapter for one built-in grammar.</summary>
 public sealed class BuiltInSyntaxHighlighter(SyntaxLanguage language) : ISyntaxHighlighter
 {

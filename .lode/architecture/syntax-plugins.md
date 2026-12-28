@@ -13,7 +13,8 @@ Related: [summary.md](summary.md), [rendering-prior-art.md](rendering-prior-art.
 - **State-only fast path**: `SyntaxLexer.ScanLineState(line, language, stateIn)` computes the exact end-of-line state without token emission. Stateless grammars (`Plain`, `Json`, `Yaml`, `Shell`) return `0` in O(1); stateful grammars jump between delimiter triggers via SIMD `IndexOfAny`.
 - **Window clipping**: `BuiltInSyntaxHighlighter.TokenizeWindow` emits only tokens overlapping `[clipStart, clipEnd)` and stops scanning at `clipEnd` for lines above `TextMetrics.WindowThreshold`.
 - **Keyword lookup**: Combines control and normal keywords in one `FrozenDictionary<string, TokenClass>` per grammar, prefiltered by 64-bit length and ASCII first-character bitmasks so most identifiers skip hashing.
-- **Tokens**: `SyntaxToken(int Start, int Length, TokenClass Class)` covers colored spans; uncovered characters render as `TokenClass.Text`.
+- **Tokens**: `SyntaxToken(int Start, int Length, TokenClass Class, TokenStyle Style = TokenStyle.None, byte PaletteSlot = 0)` fits in 12 bytes and carries optional `Bold`, `Italic`, `Underline`, or `Regular` flags plus an optional custom palette slot (`1..255`). Uncovered characters render as `TokenClass.Text`.
+- **Custom Palettes**: A highlighter can also implement `ISyntaxStylePalette` (`TryGetColor(byte paletteSlot, bool isDark, bool isHighContrast, out uint argb)`) to supply theme-aware colors beyond the 12 built-in `TokenClass` roles without referencing WinUI types.
 - **Token classes (12)**: `Text`, `Keyword`, `ControlKeyword`, `Type`, `Method`, `Variable`, `String`, `Number`, `Comment`, `Preprocessor`, `Tag`, and `Attribute`.
 
 ```csharp

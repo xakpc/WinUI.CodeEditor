@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Xakpc.WinUI.CodeEditor.Core;
+using Xakpc.WinUI.CodeEditor.Extensions;
 using Xakpc.WinUI.CodeEditor.Syntax;
 
 namespace Xakpc.WinUI.CodeEditor.Controls;
@@ -104,6 +105,56 @@ public sealed partial class CodeEditorControl
         set => SetValue(IsReadOnlyProperty, value);
     }
 
+    /// <summary>Identifies the <see cref="WordWrap"/> dependency property.</summary>
+    public static readonly DependencyProperty WordWrapProperty = DependencyProperty.Register(
+        nameof(WordWrap), typeof(bool), typeof(CodeEditorControl),
+        new PropertyMetadata(false, OnWordWrapChanged));
+
+    /// <summary>Wraps long lines within the viewport width when true. Defaults to false (O(1) fast path).</summary>
+    public bool WordWrap
+    {
+        get => GetValue(WordWrapProperty) is bool value && value;
+        set => SetValue(WordWrapProperty, value);
+    }
+
+    /// <summary>Identifies the <see cref="SelectionMode"/> dependency property.</summary>
+    public static readonly DependencyProperty SelectionModeProperty = DependencyProperty.Register(
+        nameof(SelectionMode), typeof(EditorSelectionMode), typeof(CodeEditorControl),
+        new PropertyMetadata(EditorSelectionMode.Caret, OnSelectionModeChanged));
+
+    /// <summary>Controls whether the editor displays a blinking caret or a full-line review cursor.</summary>
+    public EditorSelectionMode SelectionMode
+    {
+        get => GetValue(SelectionModeProperty) is EditorSelectionMode value ? value : EditorSelectionMode.Caret;
+        set => SetValue(SelectionModeProperty, value);
+    }
+
+    /// <summary>Identifies the <see cref="HoverDelayMs"/> dependency property.</summary>
+    public static readonly DependencyProperty HoverDelayMsProperty = DependencyProperty.Register(
+        nameof(HoverDelayMs), typeof(int), typeof(CodeEditorControl),
+        new PropertyMetadata(220, OnHoverDelayChanged));
+
+    /// <summary>Delay in milliseconds before raising <see cref="HoverRequested"/>. Defaults to 220 ms.</summary>
+    public int HoverDelayMs
+    {
+        get => GetValue(HoverDelayMsProperty) is int value ? value : 220;
+        set => SetValue(HoverDelayMsProperty, value);
+    }
+
+    /// <summary>Identifies the <see cref="IsInputLocked"/> dependency property.</summary>
+    public static readonly DependencyProperty IsInputLockedProperty = DependencyProperty.Register(
+        nameof(IsInputLocked), typeof(bool), typeof(CodeEditorControl),
+        new PropertyMetadata(false, OnInputLockedChanged));
+
+    /// <summary>
+    /// Temporarily blocks keyboard and pointer editing input (for example during animated programmatic edits).
+    /// </summary>
+    public bool IsInputLocked
+    {
+        get => GetValue(IsInputLockedProperty) is bool value && value;
+        set => SetValue(IsInputLockedProperty, value);
+    }
+
     /// <summary>Identifies the <see cref="CaretPosition"/> dependency property.</summary>
     public static readonly DependencyProperty CaretPositionProperty = DependencyProperty.Register(
         nameof(CaretPosition), typeof(object), typeof(CodeEditorControl),
@@ -130,23 +181,59 @@ public sealed partial class CodeEditorControl
         }
     }
 
+    /// <summary>Read-only access to the immutable logical lines of the document without joining text.</summary>
+    public IReadOnlyList<string> Lines => _doc.Lines;
+
+    /// <summary>Returns the logical line at zero-based <paramref name="lineIndex"/> without joining the document.</summary>
+    public string GetLine(int lineIndex) => _doc.Lines[lineIndex];
+
     /// <summary>Number of logical lines, including a trailing empty line.</summary>
     public int LineCount => _doc.LineCount;
+
+    /// <summary>Zero-based active line index (tracks the caret line or the line cursor in <see cref="EditorSelectionMode.LineCursor"/>).</summary>
+    public int ActiveLine => _doc.Caret.Line;
+
     /// <summary>First selected insertion point.</summary>
     public TextPosition SelectionStart => _doc.SelectionStart;
+
     /// <summary>Exclusive end of the selection.</summary>
     public TextPosition SelectionEnd => _doc.SelectionEnd;
+
     /// <summary>True when the selection is nonempty.</summary>
     public bool HasSelection => _doc.HasSelection;
+
     /// <summary>True when undo is available.</summary>
-    public bool CanUndo => !IsReadOnly && _history.CanUndo;
+    public bool CanUndo => !IsReadOnly && !IsInputLocked && _history.CanUndo;
+
     /// <summary>True when redo is available.</summary>
-    public bool CanRedo => !IsReadOnly && _history.CanRedo;
+    public bool CanRedo => !IsReadOnly && !IsInputLocked && _history.CanRedo;
 
     /// <summary>Raised after a load, edit, history operation or change in line endings.</summary>
     public event EventHandler? TextChanged;
+
+    /// <summary>Raised after a load, edit, or undo/redo with affected line-range bounds.</summary>
+    public event EventHandler<DocumentChangedEventArgs>? DocumentChanged;
+
     /// <summary>Raised after a caret or selection update.</summary>
     public event EventHandler? SelectionChanged;
+
+    /// <summary>Raised when the active line changes in <see cref="EditorSelectionMode.LineCursor"/>.</summary>
+    public event EventHandler<LineCursorChangedEventArgs>? LineCursorChanged;
+
+    /// <summary>Raised after the pointer pauses over a document position.</summary>
+    public event EventHandler<EditorHoverEventArgs>? HoverRequested;
+
+    /// <summary>Raised when an active hover card or hover state is dismissed.</summary>
+    public event EventHandler? HoverDismissed;
+
+    /// <summary>Raised on pointer move over resolved document coordinates, allowing cursor shape overrides.</summary>
+    public event EventHandler<EditorPointerEventArgs>? PointerPositionMoved;
+
+    /// <summary>Raised before a left click moves the caret or selection, allowing hosts to intercept Ctrl+Click links.</summary>
+    public event EventHandler<EditorPointerEventArgs>? PreviewPositionPressed;
+
+    /// <summary>Raised before clipboard text is inserted, allowing hosts to transform or cancel the paste.</summary>
+    public event EventHandler<BeforePasteEventArgs>? BeforePaste;
 
     private void SetExternalText(string value)
     {
@@ -195,7 +282,45 @@ public sealed partial class CodeEditorControl
     private static void OnAppearanceChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var editor = (CodeEditorControl)sender;
+        editor._boundsValid = false;
         editor.UpdateBounds();
         editor.EnsureCaretVisible();
+    }
+
+    private static void OnWordWrapChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        var editor = (CodeEditorControl)sender;
+        editor._projection.SetWordWrap(editor.WordWrap);
+        editor._wrapCols = 0;
+        editor.ClearLayouts();
+        editor._boundsValid = false;
+        editor.UpdateBounds();
+        editor.EnsureCaretVisible();
+    }
+
+    private static void OnSelectionModeChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        var editor = (CodeEditorControl)sender;
+        editor.ResetBlink();
+        editor.Repaint();
+    }
+
+    private static void OnHoverDelayChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        var editor = (CodeEditorControl)sender;
+        int ms = Math.Clamp(editor.HoverDelayMs, 0, 5000);
+        editor._hoverTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(16, ms));
+    }
+
+    private static void OnInputLockedChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        var editor = (CodeEditorControl)sender;
+        if (editor.IsInputLocked)
+        {
+            editor.StopDrag();
+            editor.DismissHover();
+        }
+        editor.SyncGutterWidgets();
+        editor.ResetBlink();
     }
 }

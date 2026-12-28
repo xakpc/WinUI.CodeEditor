@@ -12,6 +12,7 @@ public sealed partial class CursorCanvas : Canvas
 {
     private readonly InputSystemCursor _ibeam = InputSystemCursor.Create(InputSystemCursorShape.IBeam);
     private readonly InputSystemCursor _arrow = InputSystemCursor.Create(InputSystemCursorShape.Arrow);
+    private readonly InputSystemCursor _hand = InputSystemCursor.Create(InputSystemCursorShape.Hand);
     private InputSystemCursorShape _currentShape = InputSystemCursorShape.IBeam;
 
     /// <summary>Creates a text cursor surface.</summary>
@@ -29,6 +30,38 @@ public sealed partial class CursorCanvas : Canvas
         {
             InputSystemCursorShape.IBeam => _ibeam,
             InputSystemCursorShape.Arrow => _arrow,
+            InputSystemCursorShape.Hand => _hand,
+            _ => InputSystemCursor.Create(shape)
+        };
+    }
+}
+
+/// <summary>
+/// Grid hosting the editor viewport and overlay layers with an inherited <see cref="InputSystemCursor"/>.
+/// </summary>
+public sealed partial class CursorGrid : Grid
+{
+    private readonly InputSystemCursor _ibeam = InputSystemCursor.Create(InputSystemCursorShape.IBeam);
+    private readonly InputSystemCursor _arrow = InputSystemCursor.Create(InputSystemCursorShape.Arrow);
+    private readonly InputSystemCursor _hand = InputSystemCursor.Create(InputSystemCursorShape.Hand);
+    private InputSystemCursorShape _currentShape = InputSystemCursorShape.IBeam;
+
+    /// <summary>Creates a cursor-managed viewport grid.</summary>
+    public CursorGrid()
+    {
+        ProtectedCursor = _ibeam;
+    }
+
+    /// <summary>Changes the inherited pointer shape across the viewport.</summary>
+    public void SetCursorShape(InputSystemCursorShape shape)
+    {
+        if (_currentShape == shape) return;
+        _currentShape = shape;
+        ProtectedCursor = shape switch
+        {
+            InputSystemCursorShape.IBeam => _ibeam,
+            InputSystemCursorShape.Arrow => _arrow,
+            InputSystemCursorShape.Hand => _hand,
             _ => InputSystemCursor.Create(shape)
         };
     }

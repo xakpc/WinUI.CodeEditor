@@ -5,6 +5,7 @@ using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Core;
 using Xakpc.WinUI.CodeEditor.Core;
+using Xakpc.WinUI.CodeEditor.Extensions;
 
 namespace Xakpc.WinUI.CodeEditor.Controls;
 
@@ -24,6 +25,14 @@ public sealed partial class CodeEditorControl
         CharacterReceived += HandleCharacter;
         Overlay.PointerPressed += Press;
         Overlay.PointerMoved += Drag;
+        Overlay.PointerExited += (_, _) => DismissHover();
+        GutterWidgetLayer.PointerEntered += (_, _) => SetEditorCursor(InputSystemCursorShape.Arrow);
+        Viewport.PointerExited += (_, _) =>
+        {
+            DismissHover();
+            SetHoveredLine(-1);
+            SetEditorCursor(InputSystemCursorShape.IBeam);
+        };
         Overlay.PointerReleased += (_, e) => { if (_pointer == e.Pointer.PointerId) StopDrag(); };
         Overlay.PointerCaptureLost += (_, _) => StopDrag();
         Overlay.PointerCanceled += (_, _) => StopDrag();
@@ -33,12 +42,22 @@ public sealed partial class CodeEditorControl
     private static bool Down(VirtualKey key) =>
         (InputKeyboardSource.GetKeyStateForCurrentThread(key) & CoreVirtualKeyStates.Down) != 0;
 
+    private static VirtualKeyModifiers ActiveModifiers()
+    {
+        var mods = VirtualKeyModifiers.None;
+        if (Down(VirtualKey.Control)) mods |= VirtualKeyModifiers.Control;
+        if (Down(VirtualKey.Shift)) mods |= VirtualKeyModifiers.Shift;
+        if (Down(VirtualKey.Menu)) mods |= VirtualKeyModifiers.Menu;
+        return mods;
+    }
+
     private void HandleCharacter(UIElement sender, CharacterReceivedRoutedEventArgs args)
     {
+        if (IsFocusInsideChildOverlay()) return;
         char ch = args.Character;
         if (char.IsControl(ch) || (Down(VirtualKey.Control) && !Down(VirtualKey.Menu))) return;
         args.Handled = true;
-        if (IsReadOnly) return;
+        if (IsReadOnly || IsInputLocked) return;
         char? high = _pendingHighSurrogate;
         _pendingHighSurrogate = null;
         if (char.IsHighSurrogate(ch)) _pendingHighSurrogate = ch;
@@ -48,10 +67,50 @@ public sealed partial class CodeEditorControl
 
     private void HandleKey(object sender, KeyRoutedEventArgs args)
     {
+        if (IsFocusInsideChildOverlay()) return;
         if (Down(VirtualKey.Menu)) return;
+
+        if (args.Key == VirtualKey.Escape && _hoverVisible)
+        {
+            DismissHover();
+            args.Handled = true;
+            return;
+        }
+
+        if (IsInputLocked)
+        {
+            args.Handled = true;
+            return;
+        }
+
         bool shift = Down(VirtualKey.Shift), ctrl = Down(VirtualKey.Control);
         var pos = _doc.Caret;
         string line = _doc.Lines[pos.Line];
+
+        if (SelectionMode == EditorSelectionMode.LineCursor)
+        {
+            args.Handled = true;
+            switch (args.Key)
+            {
+                case VirtualKey.Up:
+                case VirtualKey.Down:
+                case VirtualKey.PageUp:
+                case VirtualKey.PageDown:
+                    int step = args.Key is VirtualKey.Up or VirtualKey.Down ? 1 : Math.Max(1, (int)(Viewport.ActualHeight / _pitch));
+                    if (args.Key is VirtualKey.Up or VirtualKey.PageUp) step = -step;
+                    int next = Math.Clamp(pos.Line + step, 0, LineCount - 1);
+                    Move(new(next, 0), false);
+                    break;
+                case VirtualKey.Home when ctrl: Move(default, false); break;
+                case VirtualKey.End when ctrl: Move(new(LineCount - 1, 0), false); break;
+                case VirtualKey.A when ctrl: SelectAll(); break;
+                case VirtualKey.C when ctrl: Copy(false); break;
+                case VirtualKey.Escape: Move(new(pos.Line, 0), false); break;
+                default: args.Handled = false; return;
+            }
+            return;
+        }
+
         args.Handled = true;
         switch (args.Key)
         {
@@ -64,11 +123,7 @@ public sealed partial class CodeEditorControl
             case VirtualKey.Down:
             case VirtualKey.PageUp:
             case VirtualKey.PageDown:
-                int step = args.Key is VirtualKey.Up or VirtualKey.Down ? 1 : Math.Max(1, (int)(Viewport.ActualHeight / _pitch));
-                if (args.Key is VirtualKey.Up or VirtualKey.PageUp) step = -step;
-                int target = Math.Clamp(pos.Line + step, 0, LineCount - 1);
-                _desiredVisualCol ??= Visual(pos);
-                Move(new(target, TextMetrics.VisualColToCol(_doc.Lines[target], _desiredVisualCol.Value, TabSize)), shift, true);
+                MoveVertical(args.Key, shift);
                 break;
             case VirtualKey.Home:
                 Move(ctrl ? default : new(pos.Line, TextMetrics.GetSmartHomeCol(line, pos.Col)), shift);
@@ -90,6 +145,51 @@ public sealed partial class CodeEditorControl
         }
         _pendingHighSurrogate = null;
         ResetBlink();
+    }
+
+    private void MoveVertical(VirtualKey key, bool shift)
+    {
+        var pos = _doc.Caret;
+        if (WordWrap && _wrapCols > 0 && key is VirtualKey.Up or VirtualKey.Down)
+        {
+            string curLine = _doc.Lines[pos.Line];
+            WordWrapMetrics.ComputeSlices(curLine, _wrapCols, TabSize, _wrapSliceScratch);
+            var (subRow, localCol) = WordWrapMetrics.FindSubRow(_wrapSliceScratch, pos.Col);
+            var curSlice = _wrapSliceScratch[subRow];
+            _desiredVisualCol ??= TextMetrics.ColToVisualCol(curLine.AsSpan(curSlice.Start, curSlice.Length), localCol, TabSize);
+
+            int targetLine = pos.Line;
+            int targetSubRow = key == VirtualKey.Up ? subRow - 1 : subRow + 1;
+            if (targetSubRow < 0)
+            {
+                if (pos.Line == 0) return;
+                targetLine = pos.Line - 1;
+                WordWrapMetrics.ComputeSlices(_doc.Lines[targetLine], _wrapCols, TabSize, _wrapSliceScratch);
+                targetSubRow = _wrapSliceScratch.Count - 1;
+            }
+            else if (targetSubRow >= _wrapSliceScratch.Count)
+            {
+                if (pos.Line >= LineCount - 1) return;
+                targetLine = pos.Line + 1;
+                WordWrapMetrics.ComputeSlices(_doc.Lines[targetLine], _wrapCols, TabSize, _wrapSliceScratch);
+                targetSubRow = 0;
+            }
+
+            string destLine = _doc.Lines[targetLine];
+            var destSlice = _wrapSliceScratch[targetSubRow];
+            int destLocalCol = TextMetrics.VisualColToCol(
+                destLine.AsSpan(destSlice.Start, destSlice.Length),
+                _desiredVisualCol.Value,
+                TabSize);
+            Move(new(targetLine, destSlice.Start + destLocalCol), shift, vertical: true);
+            return;
+        }
+
+        int step = key is VirtualKey.Up or VirtualKey.Down ? 1 : Math.Max(1, (int)(Viewport.ActualHeight / _pitch));
+        if (key is VirtualKey.Up or VirtualKey.PageUp) step = -step;
+        int target = Math.Clamp(pos.Line + step, 0, LineCount - 1);
+        _desiredVisualCol ??= Visual(pos);
+        Move(new(target, TextMetrics.VisualColToCol(_doc.Lines[target], _desiredVisualCol.Value, TabSize)), shift, true);
     }
 
     private TextPosition Step(bool back, bool word, bool backspace = false)
@@ -124,37 +224,82 @@ public sealed partial class CodeEditorControl
         NotifySelection();
     }
 
+    /// <summary>Maps a viewport-relative point in DIPs to the nearest UTF-16 document coordinate.</summary>
+    public TextPosition HitTestPosition(Point viewportPoint) => Hit(viewportPoint);
+
     private TextPosition Hit(Point point)
     {
-        int line = Math.Clamp((int)Math.Floor((point.Y + Vertical.Value) / _pitch), 0, LineCount - 1);
+        var yHit = _projection.HitTestY(point.Y + Vertical.Value);
+        int line = yHit.LineIndex;
         string text = _doc.Lines[line];
-        if (_rows.Length > 0 && _rows[line % _rows.Length] is { } row && row.Index == line &&
-            row.Length > 0 && ReferenceEquals(row.Text, text))
+
+        if (!WordWrap)
         {
-            row.Layout.HitTest((float)(point.X - Origin(row)), 0, out var region, out bool trailing);
-            int col = row.Start + region.CharacterIndex;
+            if (_rows.Length > 0 && _rows[line % _rows.Length] is { } row && row.Index == line &&
+                row.Length > 0 && ReferenceEquals(row.Text, text))
+            {
+                row.Layout.HitTest((float)(point.X - Origin(row)), 0, out var region, out bool trailing);
+                int col = row.Start + region.CharacterIndex;
+                if (trailing) col += region.CharacterCount;
+                return new(line, TextMetrics.SnapToGraphemeStart(text, col));
+            }
+            int visual = (int)Math.Round((point.X - _gutter - 8 + Horizontal.Value) / _advance);
+            return new(line, TextMetrics.VisualColToCol(text, visual, TabSize));
+        }
+
+        int subRow = yHit.SubRow;
+        if (_wrappedRows.TryGetValue((line, subRow), out var wrow) &&
+            wrow.Length > 0 && ReferenceEquals(wrow.Text, text))
+        {
+            wrow.Layout.HitTest((float)(point.X - Origin(wrow)), 0, out var region, out bool trailing);
+            int col = wrow.Start + region.CharacterIndex;
             if (trailing) col += region.CharacterCount;
             return new(line, TextMetrics.SnapToGraphemeStart(text, col));
         }
-        int visual = (int)Math.Round((point.X - _gutter - 8 + Horizontal.Value) / _advance);
-        return new(line, TextMetrics.VisualColToCol(text, visual, TabSize));
+
+        WordWrapMetrics.ComputeSlices(text, Math.Max(1, _wrapCols), TabSize, _wrapSliceScratch);
+        var slice = _wrapSliceScratch[Math.Clamp(subRow, 0, _wrapSliceScratch.Count - 1)];
+        int wVisual = (int)Math.Round((point.X - _gutter - 8) / _advance);
+        int localCol = TextMetrics.VisualColToCol(text.AsSpan(slice.Start, slice.Length), wVisual, TabSize);
+        return new(line, TextMetrics.SnapToGraphemeStart(text, slice.Start + localCol));
     }
 
     private void Press(object sender, PointerRoutedEventArgs args)
     {
+        if (IsInputLocked) return;
         var point = args.GetCurrentPoint(Overlay);
         if (!point.Properties.IsLeftButtonPressed || _pointer is not null) return;
         Focus(FocusState.Pointer);
+        DismissHover();
+
+        Point pt = point.Position;
+        if (TryHandleGutterMarkerClick(pt))
+        {
+            args.Handled = true;
+            return;
+        }
+
+        var pos = Hit(pt);
+        if (PreviewPositionPressed is not null)
+        {
+            var previewArgs = new EditorPointerEventArgs(pos, pt, ActiveModifiers(), pt.X < _gutter);
+            PreviewPositionPressed.Invoke(this, previewArgs);
+            if (previewArgs.Handled)
+            {
+                args.Handled = true;
+                return;
+            }
+        }
+
         args.Handled = true;
         _pointer = args.Pointer.PointerId;
         Overlay.CapturePointer(args.Pointer);
-        _dragPoint = point.Position;
+        _dragPoint = pt;
         long now = Environment.TickCount64;
         _clicks = now - _lastClickTime < 500 && Math.Abs(_dragPoint.X - _lastClick.X) < 4 &&
             Math.Abs(_dragPoint.Y - _lastClick.Y) < 4 ? _clicks % 3 + 1 : 1;
         _lastClick = _dragPoint;
         _lastClickTime = now;
-        var pos = Hit(_dragPoint);
         bool extend = Down(VirtualKey.Shift);
         _lineDrag = _dragPoint.X < _gutter || _clicks == 3;
         if (_lineDrag)
@@ -179,8 +324,41 @@ public sealed partial class CodeEditorControl
     private void Drag(object sender, PointerRoutedEventArgs args)
     {
         Point point = args.GetCurrentPoint(Overlay).Position;
-        Overlay.SetCursorShape(point.X < _gutter ? InputSystemCursorShape.Arrow : InputSystemCursorShape.IBeam);
+        bool inGutter = point.X < _gutter;
+
+        var yHit = _projection.HitTestY(point.Y + Vertical.Value);
+        SetHoveredLine(yHit.IsViewZone ? -1 : yHit.LineIndex);
+
+        if (_pointer is null)
+        {
+            var defaultShape = inGutter ? InputSystemCursorShape.Arrow : InputSystemCursorShape.IBeam;
+            if (!yHit.IsViewZone && !IsInputLocked)
+            {
+                var pos = Hit(point);
+                if (PointerPositionMoved is not null)
+                {
+                    var moveArgs = new EditorPointerEventArgs(pos, point, ActiveModifiers(), inGutter);
+                    PointerPositionMoved.Invoke(this, moveArgs);
+                    SetEditorCursor(moveArgs.CursorShape ?? defaultShape);
+                }
+                else
+                {
+                    SetEditorCursor(defaultShape);
+                }
+
+                if (!inGutter) ScheduleHover(pos);
+                else DismissHover();
+            }
+            else
+            {
+                SetEditorCursor(defaultShape);
+                DismissHover();
+            }
+            return;
+        }
+
         if (_pointer != args.Pointer.PointerId) return;
+        DismissHover();
         _dragPoint = point;
         if (point.Y < 0 || point.Y > Overlay.ActualHeight ||
             (!_lineDrag && (point.X < _gutter || point.X > Overlay.ActualWidth)))
@@ -201,8 +379,9 @@ public sealed partial class CodeEditorControl
         var point = _dragPoint;
         var edge = new Point(Math.Clamp(point.X, Math.Min(_gutter, Overlay.ActualWidth), Overlay.ActualWidth),
             Math.Clamp(point.Y, 0, Math.Max(0, Overlay.ActualHeight - 1)));
-        Vertical.Value += (point.Y - edge.Y) * 0.5;
-        if (!_lineDrag) Horizontal.Value += (point.X - edge.X) * 0.5;
+        Vertical.Value = Math.Clamp(Vertical.Value + (point.Y - edge.Y) * 0.5, 0, Vertical.Maximum);
+        if (!_lineDrag && !WordWrap)
+            Horizontal.Value = Math.Clamp(Horizontal.Value + (point.X - edge.X) * 0.5, 0, Horizontal.Maximum);
         var pos = Hit(edge);
         if (_lineDrag) SelectLines(pos.Line);
         else Move(pos, true);
@@ -216,13 +395,20 @@ public sealed partial class CodeEditorControl
         Overlay.ReleasePointerCaptures();
     }
 
+    internal void SetEditorCursor(InputSystemCursorShape shape)
+    {
+        Viewport.SetCursorShape(shape);
+        Overlay.SetCursorShape(shape);
+    }
+
     private void Wheel(object sender, PointerRoutedEventArgs args)
     {
         var properties = args.GetCurrentPoint(Overlay).Properties;
         double delta = properties.MouseWheelDelta / 120.0;
-        if (properties.IsHorizontalMouseWheel || Down(VirtualKey.Shift))
-            Horizontal.Value += delta * _advance * (properties.IsHorizontalMouseWheel ? 6 : -6);
-        else Vertical.Value -= delta * _pitch * 3;
+        if (!WordWrap && (properties.IsHorizontalMouseWheel || Down(VirtualKey.Shift)))
+            Horizontal.Value = Math.Clamp(Horizontal.Value + delta * _advance * (properties.IsHorizontalMouseWheel ? 6 : -6), 0, Horizontal.Maximum);
+        else
+            Vertical.Value = Math.Clamp(Vertical.Value - delta * _pitch * 3, 0, Vertical.Maximum);
         args.Handled = true;
     }
 }

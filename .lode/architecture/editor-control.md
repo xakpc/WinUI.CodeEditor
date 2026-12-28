@@ -33,17 +33,27 @@ flowchart LR
 
 | File in Controls | Function |
 |---|---|
-| CodeEditorControl.xaml | Viewport, pointer canvas, caret and scroll bars |
-| CodeEditorControl.cs | Document, history, timers, lifetime and edit path |
-| CodeEditorControl.Properties.cs | Dependency properties and events |
-| CodeEditorControl.Rendering.cs | Layout cache, theme colors, scroll bounds and selection |
-| CodeEditorControl.Input.cs | Keys, text, pointer and drag timer |
-| CodeEditorControl.Commands.cs | History, clipboard, indentation and deletion |
+| CodeEditorControl.xaml | Viewport, pointer canvas, caret, gutter widget layer, view zone layer, hover host, and scroll bars |
+| CodeEditorControl.cs | Document, history, projection, timers, lifetime, transactions, and edit path |
+| CodeEditorControl.Properties.cs | Dependency properties, line accessors, and events |
+| CodeEditorControl.Rendering.cs | Fast-path and wrapped layout cache, decorations, theme colors, scroll bounds, and selection |
+| CodeEditorControl.Extensions.cs | Line and range decorations, composable gutter lanes, widget pools, and hover card |
+| CodeEditorControl.ViewZones.cs | Interstitial XAML View Zone virtualization, coalesced height commits, and focus isolation |
+| CodeEditorControl.Input.cs | Keys, text, pointer, hit-test, hover, line-cursor navigation, and drag timer |
+| CodeEditorControl.Commands.cs | History, clipboard (`BeforePaste`), indentation, and deletion |
+| CodeEditorAutomationPeer.cs | Focusable `Edit` UI Automation peer |
 | EditorMetrics.cs | Draw and edit durations for the Playground |
+
+## Extension Seams
+
+- **Decorations**: `SetLineDecoration` draws full-line tints, gutter-only tints, and left accent stripes. `SetRangeDecorations` draws highlights, underlines, wavy squiggles, and foreground overrides without mutating document text.
+- **Composable Gutter Lanes**: `SetGutterLanes` arranges `LineNumberGutterLane` (with optional `ILineNumberProvider` for dual diff columns), `MarkerGutterLane` (GPU glyphs with click events), and `WidgetGutterLane` (pooled XAML controls or lazy `ShowOnlyOnHover` buttons that toggle `Opacity` and `IsHitTestVisible` without layout churn).
+- **Word Wrap and View Zones**: `LayoutProjection` runs in O(1) fast-path mode when `WordWrap == false` and no View Zones exist. When `WordWrap == true`, `WordWrapMetrics` slices lines into fixed-pitch sub-rows cached per `(line, subRow)`. `AddViewZone` anchors interstitial XAML blocks before or after lines in `ViewZoneLayer`. `SizeChanged` height changes commit asynchronously via one coalesced `DispatcherQueue.TryEnqueue` call with scroll anchoring to prevent `LayoutCycleException`. `KeepAlive` zones collapse in place instead of detaching and re-parenting `TextBox` trees, and `RemoveViewZone` / `InvalidateViewZone` defer XAML child removal or swap by one dispatcher tick (moving focus back to the editor first) so WinUI finishes unwinding `Button.Click` and text services cleanly. View Zone width reserves `ScrollBarThickness` unconditionally and reuses cached `RectangleGeometry` clips. `PreviewKeyDown` yields to focused elements inside `ViewZoneLayer` or `GutterWidgetLayer`.
+- **Interaction and Transactions**: `SelectionMode = LineCursor` replaces the blinking caret with a full-line cursor and 2 DIP accent bar while keeping copyable drag selection. `HitTestPosition`, `GetPositionBounds`, `HoverRequested`, `PointerPositionMoved`, `PreviewPositionPressed`, `BeforePaste`, `FlushTextSync`, `DocumentChanged`, `GetLine`, deferred `ScrollToLine` / `ScrollToViewZone`, `IsInputLocked`, and `BeginEditTransaction` / `ReplaceRange` / `CommitEditTransaction` support host extensions cleanly. `Viewport` uses `CursorGrid` with cached `IBeam`, `Arrow`, and `Hand` cursors; hover scheduling, dismissal, and hover-widget updates guard against unchanged writes and keep `HoverOverlay` collapsed when idle so pointer movement never triggers layout passes that reset `ProtectedCursor`.
 
 ## Rendering Rules
 
-One Win2D canvas draws the text, selection and gutter. Each visible slot holds text and number layouts. It also stores a Win2D command list for the text. The list lets Win2D reuse glyph runs during scroll. The dispatcher can prepare two rows in the direction of travel. A slot checks the logical index, string reference, input lexer state and visible range. For lines longer than `TextMetrics.WindowThreshold`, `GetRow` uses `BuiltInSyntaxHighlighter.TokenizeWindow` to emit tokens only for the horizontal window. A theme, font, grammar or device change clears the slots. A change to a block comment can affect a row with the same string reference.
+One Win2D canvas draws the text, selection and gutter. Each visible slot holds text and number layouts. It also stores a Win2D command list for the text. The list lets Win2D reuse glyph runs during scroll. The dispatcher can prepare two rows in the direction of travel. A slot checks the logical index, string reference, input lexer state and visible range. For lines longer than `TextMetrics.WindowThreshold`, `GetRow` uses `BuiltInSyntaxHighlighter.TokenizeWindow` to emit tokens only for the horizontal window. A theme, font, grammar or device change clears the slots. A change to a block comment can affect a row with the same string reference. Custom line-number layouts, marker formats, and marker layouts stay cached across frames (`TrimGutterDrawCachesBeforeDraw` / `DisposeGutterDrawCaches`), and squiggles use `ds.DrawLine` segments; never allocate and immediately dispose Win2D resources while `CanvasDrawingSession` is active.
 
 Zero-size XAML theme probes inside `CodeEditorControl.xaml` resolve WinUI 3 system brushes (`SolidBackgroundFillColor*Brush`, `TextFillColor*Brush`, `DividerStrokeColorDefaultBrush`, `SubtleFillColorSecondaryBrush`, `ControlStrokeColorDefaultBrush`, `ControlFillColorDisabledBrush`, and `AccentFillColorSelectedTextBackgroundBrush`) in the control's `ActualTheme`. Host brush overrides in control or application resources take precedence. `ContrastPreview` and system high contrast use `UISettings.UIElementColor`.
 

@@ -27,7 +27,8 @@ Hierarchical index of all memory files in `.lode/`. Read this file before you se
 - [plans/stage-1-core-and-syntax.md](plans/stage-1-core-and-syntax.md) - Stage 1: `EditorDocument` CRLF/LF preservation, `TextMetrics`, `ISyntaxHighlighter`, packed-`int` `SyntaxLexer`, `SyntaxStateCache`, and `Generic.xaml`.
 - [plans/stage-2-editor-control-mvp.md](plans/stage-2-editor-control-mvp.md) - Stage 2: `CodeEditorControl` partial layout, public API, mutation funnel, XAML caret, and full keyboard/pointer/clipboard ergonomics.
 - [plans/stage-3-playground-and-verification.md](plans/stage-3-playground-and-verification.md) - Stage 3: 5 interactive Playground demo pages, Release Native AOT verification matrix, and NuGet readiness.
-- [plans/stage-4-post-v1-extensions.md](plans/stage-4-post-v1-extensions.md) - Stage 4: Deferred post-v1 extensions (range decorations, optional word wrap, inline IME/UIA, external TextMate/Tree-sitter plugins).
+- [plans/stage-4-post-v1-extensions.md](plans/stage-4-post-v1-extensions.md) - Stage 4: Post-v1 extensions (range decorations, optional word wrap, inline IME/UIA, external TextMate/Tree-sitter plugins).
+- [plans/monaco-extension-platform.md](plans/monaco-extension-platform.md) - Unified Monaco-style extension seams (rich syntax, decorations, gutter lanes, view zones, word wrap, and input hooks) for Karve and Verdict.
 
 ## Index Use
 

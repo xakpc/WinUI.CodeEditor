@@ -60,5 +60,5 @@ Never add to the core `Xakpc.WinUI.CodeEditor` library:
 - WebView2, Monaco, or HTML rendering
 - IntelliSense, LSP clients, or completion popups
 - File explorers, tab shells, split-view containers, or project trees
-- Git diff viewers or inline review comments
+- Domain-specific Git diff parsers, PR/ADO clients, or `.http` request runners (hosts build these on generic View Zones, Gutter Lanes, and Decorations; see [monaco-extension-platform.md](monaco-extension-platform.md))
 - Code folding (reconsider only after core editing, rendering, and optional word wrap are proven)

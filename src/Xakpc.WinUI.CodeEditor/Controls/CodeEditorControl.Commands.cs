@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Windows.ApplicationModel.DataTransfer;
 using Xakpc.WinUI.CodeEditor.Core;
+using Xakpc.WinUI.CodeEditor.Extensions;
 
 namespace Xakpc.WinUI.CodeEditor.Controls;
 
@@ -41,7 +42,7 @@ public sealed partial class CodeEditorControl
 
     private void Copy(bool cut)
     {
-        if (cut && IsReadOnly) return;
+        if (cut && (IsReadOnly || IsInputLocked)) return;
         var start = SelectionStart;
         var end = SelectionEnd;
         string text;
@@ -70,7 +71,7 @@ public sealed partial class CodeEditorControl
 
     private async void Paste()
     {
-        if (IsReadOnly) return;
+        if (IsReadOnly || IsInputLocked) return;
         int version = _doc.Version;
         var anchor = _doc.Anchor;
         var caret = _doc.Caret;
@@ -79,7 +80,17 @@ public sealed partial class CodeEditorControl
             var data = Clipboard.GetContent();
             if (!data.Contains(StandardDataFormats.Text)) return;
             string text = await data.GetTextAsync().AsTask();
-            if (!IsLoaded || version != _doc.Version || anchor != _doc.Anchor || caret != _doc.Caret) return;
+            if (!IsLoaded || IsReadOnly || IsInputLocked || version != _doc.Version || anchor != _doc.Anchor || caret != _doc.Caret)
+                return;
+
+            if (BeforePaste is not null)
+            {
+                var pasteArgs = new BeforePasteEventArgs(text);
+                BeforePaste.Invoke(this, pasteArgs);
+                if (pasteArgs.Cancel) return;
+                text = pasteArgs.Text ?? string.Empty;
+            }
+
             if (text.Length > 0) Insert(text);
         }
         catch (Exception ex) { Debug.WriteLine(ex); }
@@ -87,6 +98,7 @@ public sealed partial class CodeEditorControl
 
     private void NewLine()
     {
+        if (IsReadOnly || IsInputLocked) return;
         var pos = SelectionStart;
         string line = _doc.Lines[pos.Line];
         int indent = 0;
@@ -96,7 +108,7 @@ public sealed partial class CodeEditorControl
 
     internal void Indent(bool remove)
     {
-        if (IsReadOnly) return;
+        if (IsReadOnly || IsInputLocked) return;
         int size = TabSize;
         if (!remove && SelectionStart.Line == SelectionEnd.Line)
         {
@@ -140,6 +152,7 @@ public sealed partial class CodeEditorControl
 
     internal void Delete(bool back, bool word)
     {
+        if (IsReadOnly || IsInputLocked) return;
         if (HasSelection) Insert("");
         else
         {
