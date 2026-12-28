@@ -4,23 +4,17 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Folder Name="/src/">
-    <Project Path="src/Xakpc.WinUI.CodeEditor/Xakpc.WinUI.CodeEditor.csproj" Id="181056c6-b86c-4c21-8d1e-740aa03b7afa">
-      <Platform Solution="*|ARM64" Project="ARM64" />
-      <Platform Solution="*|x64" Project="x64" />
-      <Platform Solution="*|x86" Project="x86" />
-    </Project>
-    <Project Path="src/Xakpc.WinUI.CodeEditor.Playground/Xakpc.WinUI.CodeEditor.Playground.csproj" Id="b1cf03a8-bf27-4090-9ec8-8f8a2b1e6a18">
-      <Platform Solution="*|ARM64" Project="ARM64" />
-      <Platform Solution="*|x64" Project="x64" />
-      <Platform Solution="*|x86" Project="x86" />
-      <Deploy />
-    </Project>
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/Editor.Tests.csproj" />
-  </Folder>
-  <Folder Name="/benchmarks/">
-    <Project Path="benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks.csproj" />
-  </Folder>
+  <Project Path="benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks.csproj" />
+  <Project Path="src/Xakpc.WinUI.CodeEditor.Playground/Xakpc.WinUI.CodeEditor.Playground.csproj" Id="b1cf03a8-bf27-4090-9ec8-8f8a2b1e6a18">
+    <Platform Solution="*|ARM64" Project="ARM64" />
+    <Platform Solution="*|x64" Project="x64" />
+    <Platform Solution="*|x86" Project="x86" />
+    <Deploy />
+  </Project>
+  <Project Path="src/Xakpc.WinUI.CodeEditor/Xakpc.WinUI.CodeEditor.csproj" Id="181056c6-b86c-4c21-8d1e-740aa03b7afa">
+    <Platform Solution="*|ARM64" Project="ARM64" />
+    <Platform Solution="*|x64" Project="x64" />
+    <Platform Solution="*|x86" Project="x86" />
+  </Project>
+  <Project Path="tests/Editor.Tests.csproj" />
 </Solution>
