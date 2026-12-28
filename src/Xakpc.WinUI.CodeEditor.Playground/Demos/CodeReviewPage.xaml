@@ -1,0 +1,22 @@
+<Page
+    x:Class="Xakpc.WinUI.CodeEditor.Playground.Demos.CodeReviewPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls">
+    <Grid Padding="16" RowSpacing="12" RowDefinitions="Auto,*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="12">
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="Code review diff (Verdict extension seams)" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="StatusText" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Text="Use ↑/↓ for line cursor, hover a line for +, or type into an inline composer." />
+            </StackPanel>
+            <ToggleSwitch x:Name="WrapToggle" Grid.Column="1" OnContent="Wrap on" OffContent="Wrap off" IsOn="True" />
+            <ToggleSwitch x:Name="GutterTintToggle" Grid.Column="2" OnContent="Gutter-only tint" OffContent="Full-line tint" IsOn="False" />
+            <Button Grid.Column="3" Content="Add composer" Click="OnAddComposerAtCursor" />
+        </Grid>
+        <code:CodeEditorControl Grid.Row="1" x:Name="Editor" AutomationProperties.Name="Code review diff editor" />
+        <TextBlock Grid.Row="2" Style="{StaticResource SampleCaptionStyle}"
+                   Text="Demonstrates dual [old#][new#] line numbers, MarkerGutterLane (●/✎/◆), overlaid hover + WidgetGutterLane, LineCursor mode, WordWrap, and dynamic-height interstitial View Zones." />
+    </Grid>
+</Page>

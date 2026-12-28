@@ -1,8 +1,13 @@
 #if EDITOR_PERF
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Xakpc.WinUI.CodeEditor.Controls;
 using Xakpc.WinUI.CodeEditor.Core;
+using Xakpc.WinUI.CodeEditor.Playground.Controls;
 using Xakpc.WinUI.CodeEditor.Playground.Demos;
 using Xakpc.WinUI.CodeEditor.Syntax;
 
@@ -218,11 +223,94 @@ public sealed partial class MainPage
             Log("20 viewport reloads");
             OpenDemo<CustomPluginPage>(Gallery.Plugin);
             await Task.Delay(100);
+            var extDemo = OpenDemo<ExtensionsShowcasePage>(Gallery.Extensions);
+            await WaitForDraw(extDemo.Surface, 0, "Extensions & IDE demo");
+            var httpRunner = OpenDemo<HttpRunnerPage>(Gallery.HttpRunner);
+            await WaitForDraw(httpRunner.Surface, 0, "HTTP runner demo");
+            var codeReview = OpenDemo<CodeReviewPage>(Gallery.CodeReview);
+            await WaitForDraw(codeReview.Surface, 0, "Code review diff demo");
+            // Stress ViewZone lifecycle, wrap toggle, and rapid scrolling in CodeReviewPage.
+            for (int i = 0; i < 6; i++)
+            {
+                codeReview.Surface.WordWrap = (i % 2) == 0;
+                codeReview.Surface.ScrollToLine(i % codeReview.Surface.LineCount, center: true);
+                await Task.Delay(30);
+            }
+            codeReview.Surface.WordWrap = true;
+            await WaitForDraw(codeReview.Surface, codeReview.Surface.Metrics.Frames, "Code review stress");
             OpenDemo<EdgeCasesPage>(Gallery.Edges);
             await Task.Delay(100);
+
+            // Click every NavigationView item across every category (Fundamentals, Feature examples, Recipes, Testing) + Settings.
+            Shell.IsPaneOpen = true;
+            UpdateLayout();
+            await Task.Delay(50);
+            int clickedItems = 0;
+            int verifiedExamples = 0;
+            int categoryHeaders = 0;
+            foreach (object menuObj in Shell.MenuItems)
+            {
+                if (menuObj is NavigationViewItemHeader)
+                {
+                    categoryHeaders++;
+                    continue;
+                }
+                if (menuObj is not NavigationViewItem { Tag: GalleryItem navItem } container) continue;
+
+                Shell.IsPaneOpen = true;
+                UpdateLayout();
+                if (FrameworkElementAutomationPeer.CreatePeerForElement(container) is { } peer &&
+                    peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoker)
+                {
+                    invoker.Invoke();
+                }
+                else
+                {
+                    Open(navItem);
+                }
+                UpdateLayout();
+                await Task.Delay(60);
+                Require(_current == navItem, $"Clicking NavigationViewItem '{navItem.Title}' did not activate it (current={_current.Title})");
+                clickedItems++;
+
+                if (navItem.IsScrollableGallery)
+                {
+                    if (GalleryHost.Content is not Page featurePage)
+                        throw new InvalidOperationException($"GalleryHost did not load {navItem.Title}");
+                    var examples = FindDescendants<ControlExample>(featurePage);
+                    Require(examples.Count > 0, $"No ControlExample cards on {navItem.Title}");
+                    foreach (var ex in examples)
+                    {
+                        await ex.VerifySourcePanelAsync();
+                        verifiedExamples++;
+                    }
+                    var editors = FindDescendants<CodeEditorControl>(featurePage);
+                    if (editors.Count > 0) await WaitForDraw(editors[0], 0, navItem.Title);
+                }
+                else if (navItem.CreatePage is not null)
+                {
+                    if (Host.Content is not Page demoPage)
+                        throw new InvalidOperationException($"Host did not load {navItem.Title}");
+                    new SourceDialog(demoPage).CheckFiles();
+                    var editors = FindDescendants<CodeEditorControl>(demoPage);
+                    if (editors.Count > 0) await WaitForDraw(editors[0], 0, navItem.Title);
+                }
+            }
+            if (Shell.SettingsItem is NavigationViewItem settingsNav &&
+                FrameworkElementAutomationPeer.CreatePeerForElement(settingsNav) is { } settingsPeer &&
+                settingsPeer.GetPattern(PatternInterface.Invoke) is IInvokeProvider settingsInvoker)
+            {
+                settingsInvoker.Invoke();
+                UpdateLayout();
+                await Task.Delay(40);
+                Require(_current == Gallery.Settings, "Clicking Settings item did not open Settings");
+                clickedItems++;
+            }
+            Log($"Clicked {clickedItems} NavigationView items across {categoryHeaders} categories and verified {verifiedExamples} ControlExample source panels");
+
             var multi = OpenDemo<MultiInstancePage>(Gallery.Multiple);
             await WaitForDraw(multi.Left, 0);
-            Log("Verified XAML and C# sources for all five demos");
+            Log("Verified XAML and C# sources for all eight demos");
             multi.Left.Insert("test");
             Require(multi.Left.CanUndo && !multi.Right.CanUndo, "Undo histories are shared");
             double splitHeight = multi.Left.ActualHeight;
@@ -244,10 +332,30 @@ public sealed partial class MainPage
         finally
         {
             Host.Content = null;
+            GalleryHost.Content = null;
             UpdateLayout();
             await Task.Delay(100);
             ((App)Application.Current).CloseWindow();
         }
+    }
+
+    private static List<T> FindDescendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        var results = new List<T>();
+        var stack = new Stack<DependencyObject>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            int count = VisualTreeHelper.GetChildrenCount(current);
+            for (int i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(current, i);
+                if (child is T match) results.Add(match);
+                stack.Push(child);
+            }
+        }
+        return results;
     }
 
     private static void Require(bool condition, string message)

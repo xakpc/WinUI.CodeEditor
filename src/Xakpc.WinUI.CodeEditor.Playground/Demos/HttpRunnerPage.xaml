@@ -1,0 +1,22 @@
+<Page
+    x:Class="Xakpc.WinUI.CodeEditor.Playground.Demos.HttpRunnerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls">
+    <Grid Padding="16" RowSpacing="12" RowDefinitions="Auto,*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="HTTP runner (Karve extension seams)" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="StatusText" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Text="Click ▶ Run in the gutter, press Ctrl+Enter, hover {{var}}, or Ctrl+click a URL." />
+            </StackPanel>
+            <Button x:Name="JumpButton" Grid.Column="1" Content="Jump to #2" Click="OnJumpSecond" />
+            <Button x:Name="PasteCurlButton" Grid.Column="2" Content="Insert cURL" Click="OnSimulateCurlPaste" />
+            <Button x:Name="AnimateButton" Grid.Column="3" Content="Animate edit" Click="OnAnimateEdit" />
+        </Grid>
+        <code:CodeEditorControl Grid.Row="1" x:Name="Editor" AutomationProperties.Name="HTTP runner editor" />
+        <TextBlock Grid.Row="2" Style="{StaticResource SampleCaptionStyle}"
+                   Text="Demonstrates ISyntaxStylePalette (bold methods, underlined URLs), WidgetGutterLane (pooled Run/Stop buttons), HoverRequested, Ctrl+Click URL interception, BeforePaste conversion, and single-undo edit transactions." />
+    </Grid>
+</Page>

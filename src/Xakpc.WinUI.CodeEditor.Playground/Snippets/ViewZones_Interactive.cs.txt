@@ -1,0 +1,12 @@
+var zone = new ViewZone(
+    anchor: ViewZoneAnchor.AfterLine,
+    lineIndex: 3,
+    estimatedHeight: 112,
+    createElement: _ => CreateComposerCard())
+{
+    AlignToCode = true,
+    KeepAlive = $(KeepAlive:lower) // preserves TextBox focus & state while scrolled offscreen
+};
+
+Editor.AddViewZone(zone);
+Editor.ScrollToViewZone(zone, center: true);

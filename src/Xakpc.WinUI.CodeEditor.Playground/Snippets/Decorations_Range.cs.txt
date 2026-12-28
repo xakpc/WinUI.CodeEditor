@@ -1,0 +1,17 @@
+var ranges = new List<RangeDecoration>();
+string query = "$(Query)";
+for (int line = 0; line < Editor.LineCount; line++)
+{
+    string text = Editor.GetLine(line);
+    int index = 0;
+    while ((index = text.IndexOf(query, index, StringComparison.OrdinalIgnoreCase)) >= 0)
+    {
+        ranges.Add(new RangeDecoration(
+            Start: new TextPosition(line, index),
+            End: new TextPosition(line, index + query.Length),
+            Kind: DecorationKind.$(Kind),
+            Color: $(ColorExpr)));
+        index += query.Length;
+    }
+}
+Editor.SetRangeDecorations(ranges);

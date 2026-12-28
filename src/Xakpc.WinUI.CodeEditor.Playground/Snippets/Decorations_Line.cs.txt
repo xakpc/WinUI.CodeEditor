@@ -1,0 +1,11 @@
+Editor.ClearLineDecorations();
+Editor.SetLineDecoration(2, new LineDecoration(
+    Background: $(RemovedBg),
+    GutterBackground: $(RemovedGutterBg),
+    AccentBar: $(AccentRemoved),
+    AccentBarWidth: 3));
+Editor.SetLineDecoration(3, new LineDecoration(
+    Background: $(AddedBg),
+    GutterBackground: $(AddedGutterBg),
+    AccentBar: $(AccentAdded),
+    AccentBarWidth: 3));

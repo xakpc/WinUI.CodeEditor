@@ -1,0 +1,65 @@
+<Page
+    x:Class="Xakpc.WinUI.CodeEditor.Playground.Demos.SyntaxPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls"
+    xmlns:controls="using:Xakpc.WinUI.CodeEditor.Playground.Controls">
+    <StackPanel Spacing="24">
+        <controls:ControlExample x:Name="BuiltInExample" HeaderText="Built-in languages and themes"
+                                 XamlSource="Syntax_BuiltIn.xaml.txt"
+                                 CSharpSource="Syntax_BuiltIn.cs.txt">
+            <code:CodeEditorControl x:Name="BuiltInEditor" MinHeight="260"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    Language="CSharp" AutomationProperties.Name="Built-in syntax editor" />
+            <controls:ControlExample.Options>
+                <StackPanel Spacing="12">
+                    <ComboBox x:Name="LanguageBox" Header="Language" SelectedIndex="0" HorizontalAlignment="Stretch">
+                        <x:String>CSharp</x:String>
+                        <x:String>Json</x:String>
+                        <x:String>Python</x:String>
+                        <x:String>Sql</x:String>
+                        <x:String>Markdown</x:String>
+                        <x:String>Xml</x:String>
+                        <x:String>Yaml</x:String>
+                        <x:String>Rust</x:String>
+                        <x:String>Go</x:String>
+                    </ComboBox>
+                    <ComboBox x:Name="ThemeBox" Header="RequestedTheme" SelectedIndex="0" HorizontalAlignment="Stretch">
+                        <x:String>Default</x:String>
+                        <x:String>Light</x:String>
+                        <x:String>Dark</x:String>
+                    </ComboBox>
+                </StackPanel>
+            </controls:ControlExample.Options>
+            <controls:ControlExample.Substitutions>
+                <controls:ControlExampleSubstitution x:Name="SubLanguage" Key="Language" Value="CSharp" />
+                <controls:ControlExampleSubstitution x:Name="SubTheme" Key="Theme" Value="Default" />
+            </controls:ControlExample.Substitutions>
+        </controls:ControlExample>
+
+        <controls:ControlExample x:Name="CustomExample" HeaderText="Custom ISyntaxHighlighter, TokenStyle, and ISyntaxStylePalette"
+                                 XamlSource="Syntax_CustomPalette.xaml.txt"
+                                 CSharpSource="Syntax_CustomPalette.cs.txt">
+            <code:CodeEditorControl x:Name="CustomEditor" MinHeight="260"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    AutomationProperties.Name="Custom palette editor" />
+            <controls:ControlExample.Options>
+                <StackPanel Spacing="10">
+                    <ToggleSwitch x:Name="EnableCustomToggle" Header="Use custom highlighter" IsOn="True" />
+                    <CheckBox x:Name="BoldCheck" Content="Bold headings (TokenStyle.Bold)" IsChecked="True" />
+                    <CheckBox x:Name="ItalicCheck" Content="Italic comments (TokenStyle.Italic)" IsChecked="True" />
+                    <CheckBox x:Name="UnderlineCheck" Content="Underline URLs (TokenStyle.Underline)" IsChecked="True" />
+                    <CheckBox x:Name="PaletteCheck" Content="Custom ISyntaxStylePalette colors" IsChecked="True" />
+                </StackPanel>
+            </controls:ControlExample.Options>
+            <controls:ControlExample.Substitutions>
+                <controls:ControlExampleSubstitution x:Name="SubHeadingStyle" Key="HeadingStyle" Value="TokenStyle.Bold" />
+                <controls:ControlExampleSubstitution x:Name="SubCommentStyle" Key="CommentStyle" Value="TokenStyle.Italic" />
+                <controls:ControlExampleSubstitution x:Name="SubLinkStyle" Key="LinkStyle" Value="TokenStyle.Underline" />
+                <controls:ControlExampleSubstitution x:Name="SubHeadingSlot" Key="HeadingSlot" Value="1" />
+                <controls:ControlExampleSubstitution x:Name="SubLinkSlot" Key="LinkSlot" Value="2" />
+                <controls:ControlExampleSubstitution x:Name="SubHighlighterAssign" Key="HighlighterAssign" Value="new NotesHighlighter()" />
+            </controls:ControlExample.Substitutions>
+        </controls:ControlExample>
+    </StackPanel>
+</Page>

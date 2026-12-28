@@ -1,0 +1,7 @@
+Editor.WordWrap = $(WordWrap:lower);
+Editor.ShowLineNumbers = $(ShowLineNumbers:lower);
+Editor.HighlightCurrentLine = $(HighlightCurrentLine:lower);
+Editor.IsReadOnly = $(IsReadOnly:lower);
+Editor.TabSize = $(TabSize);
+Editor.FontSize = $(FontSize);
+Editor.LoadText(sourceCode);

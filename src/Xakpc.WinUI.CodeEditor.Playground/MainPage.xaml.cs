@@ -18,17 +18,21 @@ public sealed partial class MainPage : Page
     {
         InitializeComponent();
         AddItem(Gallery.Home);
-        Shell.MenuItems.Add(new NavigationViewItemHeader { Content = "Editor samples" });
-        foreach (var demo in Gallery.Demos)
-        {
-            if (demo == Gallery.Stress) Shell.MenuItems.Add(new NavigationViewItemHeader { Content = "Testing" });
-            AddItem(demo);
-        }
+        AddGroup("Fundamentals", Gallery.Fundamentals);
+        AddGroup("Feature examples", Gallery.Features);
+        AddGroup("Recipes", Gallery.Recipes);
+        AddGroup("Testing", Gallery.Testing);
         Shell.SelectedItem = _menu[Gallery.Home];
         Home.Selected += Open;
 #if EDITOR_PERF
         Loaded += RunChecks;
 #endif
+    }
+
+    private void AddGroup(string header, GalleryItem[] items)
+    {
+        Shell.MenuItems.Add(new NavigationViewItemHeader { Content = header });
+        foreach (var item in items) AddItem(item);
     }
 
     private void AddItem(GalleryItem item)
@@ -79,18 +83,42 @@ public sealed partial class MainPage : Page
         DemoScroll.Visibility = item.CreatePage is null ? Visibility.Collapsed : Visibility.Visible;
         Heading.Text = item.Title;
         Description.Text = item.Description;
-        // Preserve the working document across visits without caching large test fixtures.
-        Host.Content = item == Gallery.Workbench && _workbench is not null ? _workbench : item.CreatePage?.Invoke();
-        if (Host.Content is WorkbenchPage workbench) _workbench = workbench;
+
+        bool scrollable = item.IsScrollableGallery;
+        SourceButton.Visibility = scrollable ? Visibility.Collapsed : Visibility.Visible;
+        SampleCardBorder.Visibility = scrollable ? Visibility.Collapsed : Visibility.Visible;
+        GalleryHost.Visibility = scrollable ? Visibility.Visible : Visibility.Collapsed;
+        DemoLayout.Height = scrollable ? double.NaN : (DemoScroll.ActualHeight > 0 ? DemoScroll.ActualHeight : double.NaN);
+
+        Page? page = item == Gallery.Workbench && _workbench is not null
+            ? _workbench
+            : item.CreatePage?.Invoke();
+
+        if (scrollable)
+        {
+            Host.Content = null;
+            GalleryHost.Content = page;
+        }
+        else
+        {
+            GalleryHost.Content = null;
+            Host.Content = page;
+        }
+
+        if (page is WorkbenchPage workbench) _workbench = workbench;
+        DemoScroll.ChangeView(null, 0, null, disableAnimation: true);
     }
 
-    private void SizeDemo(object sender, SizeChangedEventArgs args) => DemoLayout.Height = args.NewSize.Height;
+    private void SizeDemo(object sender, SizeChangedEventArgs args)
+    {
+        DemoLayout.Height = _current.IsScrollableGallery ? double.NaN : args.NewSize.Height;
+    }
 
     private void SizeShell(object sender, SizeChangedEventArgs args)
     {
         bool compact = args.NewSize.Width < 720;
         AppTitleBar.Title = compact ? string.Empty : "Code Editor Playground";
-        SearchBox.PlaceholderText = compact ? "Search" : "Search demos and languages...";
+        SearchBox.PlaceholderText = compact ? "Search" : "Search features, recipes, and languages...";
         DemoLayout.Padding = compact ? new Thickness(16) : new Thickness(32, 24, 32, 32);
         SourceLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
     }

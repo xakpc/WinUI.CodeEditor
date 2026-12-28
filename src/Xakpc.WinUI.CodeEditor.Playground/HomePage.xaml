@@ -17,7 +17,7 @@
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollMode="Disabled">
-        <Grid RowDefinitions="Auto,Auto,Auto">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto">
             <local:GalleryBanner Grid.RowSpan="2" />
             <StackPanel Margin="36,44,24,44" Spacing="4" MinHeight="108">
                 <TextBlock Text="WinUI 3  ·  .NET 10" FontSize="18" />
@@ -28,7 +28,7 @@
             <Grid Grid.Row="1">
                 <ScrollViewer x:Name="Strip" Margin="36,0" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
                               VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
-                              ViewChanged="StripChanged" SizeChanged="StripResized" AutomationProperties.Name="Demos">
+                              ViewChanged="StripChanged" SizeChanged="StripResized" AutomationProperties.Name="Feature examples">
                     <ItemsRepeater x:Name="Demos" Margin="0,4" SizeChanged="CardsResized">
                         <ItemsRepeater.Layout>
                             <UniformGridLayout x:Name="StripLayout" Orientation="Vertical" MaximumRowsOrColumns="1"
@@ -70,16 +70,45 @@
                     </ItemsRepeater>
                 </ScrollViewer>
                 <Button x:Name="Previous" HorizontalAlignment="Left" Margin="4,0" Padding="6,12" Visibility="Collapsed"
-                        Click="ScrollDemos" AutomationProperties.Name="Previous demos" ToolTipService.ToolTip="Previous demos">
+                        Click="ScrollDemos" AutomationProperties.Name="Previous examples" ToolTipService.ToolTip="Previous examples">
                     <FontIcon Glyph="&#xE76B;" FontSize="12" />
                 </Button>
                 <Button x:Name="Next" HorizontalAlignment="Right" Margin="4,0" Padding="6,12" Visibility="Collapsed"
-                        Click="ScrollDemos" AutomationProperties.Name="Next demos" ToolTipService.ToolTip="Next demos">
+                        Click="ScrollDemos" AutomationProperties.Name="Next examples" ToolTipService.ToolTip="Next examples">
                     <FontIcon Glyph="&#xE76C;" FontSize="12" />
                 </Button>
             </Grid>
 
-            <StackPanel Grid.Row="2" Spacing="16" Margin="36,32,36,36">
+            <StackPanel Grid.Row="2" Spacing="16" Margin="36,32,36,0">
+                <TextBlock Text="Recipes &amp; testing" Style="{StaticResource SubtitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" />
+                <ItemsRepeater x:Name="Recipes">
+                    <ItemsRepeater.Layout>
+                        <UniformGridLayout MinItemWidth="248" MinItemHeight="92" MinColumnSpacing="12"
+                                           MinRowSpacing="12" MaximumRowsOrColumns="4" ItemsStretch="Fill" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="local:GalleryItem">
+                            <Button Style="{StaticResource TileStyle}" Click="Choose" AutomationProperties.Name="{x:Bind Title}">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                    <Border Width="36" Height="36" CornerRadius="8" VerticalAlignment="Center">
+                                        <Border.Background>
+                                            <SolidColorBrush Color="{x:Bind Tint}" />
+                                        </Border.Background>
+                                        <FontIcon Glyph="{x:Bind Icon}" Foreground="White" FontSize="18" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock Text="{x:Bind Description}" Style="{StaticResource SampleCaptionStyle}" MaxLines="2" />
+                                    </StackPanel>
+                                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
+
+            <StackPanel Grid.Row="3" Spacing="16" Margin="36,32,36,36">
                 <TextBlock Text="Language samples" Style="{StaticResource SubtitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" />
                 <ItemsRepeater x:Name="Languages">
                     <ItemsRepeater.Layout>

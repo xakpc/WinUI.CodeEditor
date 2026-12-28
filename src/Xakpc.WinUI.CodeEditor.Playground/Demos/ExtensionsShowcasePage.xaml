@@ -1,0 +1,29 @@
+<Page
+    x:Class="Xakpc.WinUI.CodeEditor.Playground.Demos.ExtensionsShowcasePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls">
+    <Grid Padding="16" RowSpacing="12" RowDefinitions="Auto,*,Auto">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="Extensions &amp; IDE seams" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="StatusText" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Text="Click the gutter to toggle breakpoints, hover symbols for docs, Ctrl+click to peek definition, or press Ctrl+I for inline AI edit." />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBox x:Name="SearchBox" Width="144" PlaceholderText="Find highlight..." />
+                <Button Content="Step ▶" Click="OnStepDebugger" ToolTipService.ToolTip="Move debugger execution line" />
+                <Button Content="Peek def" Click="OnOpenPeekDefinition" ToolTipService.ToolTip="Open inline Peek Definition View Zone" />
+                <Button Content="Inline AI (Ctrl+I)" Click="OnOpenInlineAi" ToolTipService.ToolTip="Open Copilot-style inline prompt View Zone" />
+                <ToggleSwitch x:Name="WrapSwitch" OnContent="Wrap" OffContent="No wrap" MinWidth="0" />
+            </StackPanel>
+        </Grid>
+        <code:CodeEditorControl Grid.Row="1" x:Name="Editor" AutomationProperties.Name="Extensions IDE editor" />
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock x:Name="ChangeTelemetry" Style="{StaticResource SampleCaptionStyle}"
+                       Text="DocumentChanged: ready (squiggles, highlights, breakpoints, hover docs, Peek Definition, and inline AI View Zones active)." />
+            <CheckBox x:Name="CleanPasteCheck" Grid.Column="1" Content="Trim trailing spaces on paste (BeforePaste)" IsChecked="True" />
+        </Grid>
+    </Grid>
+</Page>

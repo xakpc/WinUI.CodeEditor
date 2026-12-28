@@ -1,0 +1,70 @@
+<UserControl
+    x:Class="Xakpc.WinUI.CodeEditor.Playground.Controls.ControlExample"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls">
+    <StackPanel Spacing="10">
+        <TextBlock x:Name="HeaderBlock" Style="{StaticResource BodyStrongTextBlockStyle}" FontSize="16"
+                   TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+        <Border CornerRadius="8" BorderThickness="1"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+            <Grid RowDefinitions="Auto,Auto">
+                <Grid x:Name="BodyGrid" ColumnDefinitions="*,Auto">
+                    <Grid Padding="12" Background="{ThemeResource LayerFillColorDefaultBrush}">
+                        <ContentPresenter x:Name="ExamplePresenter"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Stretch"
+                                          HorizontalContentAlignment="Stretch"
+                                          VerticalContentAlignment="Stretch" />
+                    </Grid>
+                    <Border x:Name="SidePanel" Grid.Column="1" Width="272" Padding="16"
+                            BorderThickness="1,0,0,0"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            Visibility="Collapsed">
+                        <StackPanel Spacing="16">
+                            <ContentPresenter x:Name="OptionsPresenter" Visibility="Collapsed" />
+                            <StackPanel x:Name="OutputSection" Spacing="6" Visibility="Collapsed">
+                                <TextBlock Text="Output" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <Border Padding="10,8" CornerRadius="6" BorderThickness="1"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        Background="{ThemeResource LayerFillColorDefaultBrush}">
+                                    <ContentPresenter x:Name="OutputPresenter" />
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Expander x:Name="SourceExpander" Grid.Row="1" Header="Source code"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                          CornerRadius="0,0,8,8" BorderThickness="0,1,0,0" Padding="0"
+                          Expanding="OnSourceExpanding">
+                    <Grid RowDefinitions="Auto,Auto">
+                        <Grid Padding="12,6" BorderThickness="0,0,0,1"
+                              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                              ColumnDefinitions="*,Auto">
+                            <SelectorBar x:Name="CodeTabs" SelectionChanged="OnCodeTabChanged">
+                                <SelectorBarItem x:Name="XamlTab" Text="XAML" />
+                                <SelectorBarItem x:Name="CSharpTab" Text="C#" />
+                            </SelectorBar>
+                            <Button Grid.Column="1" x:Name="CopyButton" VerticalAlignment="Center"
+                                    Click="OnCopyClicked" AutomationProperties.Name="Copy source code"
+                                    ToolTipService.ToolTip="Copy snippet">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon x:Name="CopyIcon" Glyph="&#xE8C8;" FontSize="14" />
+                                    <TextBlock x:Name="CopyLabel" Text="Copy" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <code:CodeEditorControl Grid.Row="1" x:Name="CodeViewer" Height="220"
+                                                IsReadOnly="True" HighlightCurrentLine="False"
+                                                CornerRadius="0,0,8,8" BorderThickness="0"
+                                                AutomationProperties.Name="Example source code" />
+                    </Grid>
+                </Expander>
+            </Grid>
+        </Border>
+    </StackPanel>
+</UserControl>

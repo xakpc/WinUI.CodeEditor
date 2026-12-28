@@ -1,0 +1,5 @@
+<code:CodeEditorControl
+    x:Name="Editor"
+    Language="CSharp"
+    BeforePaste="OnBeforePaste"
+    DocumentChanged="OnDocumentChanged" />

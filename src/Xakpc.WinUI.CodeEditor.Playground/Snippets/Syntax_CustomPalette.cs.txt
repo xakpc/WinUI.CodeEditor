@@ -1,0 +1,25 @@
+public sealed class NotesHighlighter : ISyntaxHighlighter, ISyntaxStylePalette
+{
+    public int TokenizeLine(int lineIndex, ReadOnlySpan<char> line, int startState, List<SyntaxToken> tokens)
+    {
+        if (line.StartsWith("#"))
+            tokens.Add(new SyntaxToken(0, line.Length, TokenClass.Keyword, $(HeadingStyle), paletteSlot: $(HeadingSlot)));
+        else if (line.StartsWith("//"))
+            tokens.Add(new SyntaxToken(0, line.Length, TokenClass.Comment, $(CommentStyle)));
+        // ... underline URLs with $(LinkStyle) and paletteSlot: $(LinkSlot)
+        return 0;
+    }
+
+    public bool TryGetColor(byte paletteSlot, bool isDark, bool isHighContrast, out uint argb)
+    {
+        argb = paletteSlot switch
+        {
+            1 => isDark ? 0xFF38BDF8u : 0xFF0369A1u, // Heading accent
+            2 => isDark ? 0xFFA78BFAu : 0xFF6D28D9u, // Link accent
+            _ => 0u
+        };
+        return argb != 0u;
+    }
+}
+
+Editor.Highlighter = $(HighlighterAssign);

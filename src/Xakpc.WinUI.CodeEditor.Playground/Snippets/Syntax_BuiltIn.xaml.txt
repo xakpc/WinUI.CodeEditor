@@ -1,0 +1,4 @@
+<code:CodeEditorControl
+    x:Name="Editor"
+    Language="$(Language)"
+    RequestedTheme="$(Theme)" />

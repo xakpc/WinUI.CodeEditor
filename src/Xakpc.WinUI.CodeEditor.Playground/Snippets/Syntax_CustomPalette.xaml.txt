@@ -1,0 +1,3 @@
+<code:CodeEditorControl
+    x:Name="Editor"
+    ShowLineNumbers="True" />

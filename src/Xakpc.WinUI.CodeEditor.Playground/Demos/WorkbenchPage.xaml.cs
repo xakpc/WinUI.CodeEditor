@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Windows.UI;
 using Xakpc.WinUI.CodeEditor.Controls;
 using Xakpc.WinUI.CodeEditor.Core;
+using Xakpc.WinUI.CodeEditor.Extensions;
 using Xakpc.WinUI.CodeEditor.Syntax;
 
 namespace Xakpc.WinUI.CodeEditor.Playground.Demos;
@@ -39,7 +41,11 @@ public sealed partial class WorkbenchPage : Page
         Spaces.Click += (_, _) => Editor.InsertSpaces = Spaces.IsChecked == true;
         Numbers.Click += (_, _) => Editor.ShowLineNumbers = Numbers.IsChecked == true;
         Current.Click += (_, _) => Editor.HighlightCurrentLine = Current.IsChecked == true;
+        Wrap.Click += (_, _) => Editor.WordWrap = Wrap.IsChecked == true;
+        LineCursorMode.Click += (_, _) =>
+            Editor.SelectionMode = LineCursorMode.IsChecked == true ? EditorSelectionMode.LineCursor : EditorSelectionMode.Caret;
         ReadOnly.Click += (_, _) => { Editor.IsReadOnly = ReadOnly.IsChecked == true; Bindings.Update(); };
+        FindBox.TextChanged += (_, _) => UpdateFindHighlights();
         Ending.SelectionChanged += (_, _) => Editor.LineEnding = (LineEnding)Ending.SelectedIndex;
         Editor.SelectionChanged += (_, _) =>
         {
@@ -49,6 +55,7 @@ public sealed partial class WorkbenchPage : Page
         Editor.TextChanged += (_, _) =>
         {
             Ending.SelectedIndex = (int)Editor.LineEnding;
+            if (!string.IsNullOrEmpty(FindBox.Text)) UpdateFindHighlights();
             Bindings.Update();
         };
         Samples.ConnectHud(Editor, Performance);
@@ -57,6 +64,34 @@ public sealed partial class WorkbenchPage : Page
 
     internal void SelectLanguage(SyntaxLanguage language) =>
         Languages.SelectedIndex = Array.FindIndex(Gallery.Languages, item => item.Language == language);
+
+    private void UpdateFindHighlights()
+    {
+        string query = FindBox.Text;
+        if (string.IsNullOrEmpty(query))
+        {
+            Editor.ClearRangeDecorations();
+            return;
+        }
+
+        var matches = new List<RangeDecoration>();
+        var color = Color.FromArgb(110, 234, 179, 8);
+        for (int line = 0; line < Editor.LineCount && matches.Count < 500; line++)
+        {
+            string text = Editor.GetLine(line);
+            int idx = 0;
+            while ((idx = text.IndexOf(query, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
+            {
+                matches.Add(new RangeDecoration(
+                    new TextPosition(line, idx),
+                    new TextPosition(line, idx + query.Length),
+                    DecorationKind.Highlight,
+                    color));
+                idx += query.Length;
+            }
+        }
+        Editor.SetRangeDecorations(matches);
+    }
 
     private void SizeToolbar(object sender, SizeChangedEventArgs args)
     {

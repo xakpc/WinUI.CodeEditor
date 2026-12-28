@@ -21,7 +21,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Demos\*.xaml;Demos\*.cs" LogicalName="Demos/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Demos\*.xaml;Demos\*.cs" LogicalName="Demos/%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="Snippets\*.txt" LogicalName="Snippets/%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
 
   <ItemGroup>

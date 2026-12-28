@@ -1,0 +1,17 @@
+var markers = new HashSet<int> { 1, 4 };
+var markerLane = new MarkerGutterLane(width: $(LaneWidth))
+{
+    MarkerProvider = line => markers.Contains(line)
+        ? new GutterMarker("$(Glyph)", $(ColorExpr), FontSize: $(FontSize))
+        : null
+};
+markerLane.MarkerClicked += (sender, args) =>
+{
+    OutputText.Text = $"Clicked marker '{args.Marker.Glyph}' on line {args.LineIndex + 1}";
+};
+
+Editor.SetGutterLanes(new GutterLane[]
+{
+    markerLane,
+    new LineNumberGutterLane()
+});

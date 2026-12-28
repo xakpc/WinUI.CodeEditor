@@ -1,0 +1,29 @@
+// 1. Transform clipboard text before paste:
+Editor.BeforePaste += (sender, args) =>
+{
+    if ($(TrimOnPaste:lower))
+    {
+        args.Text = string.Join('\n',
+            args.Text.Replace("\r\n", "\n").Split('\n').Select(line => line.TrimEnd()));
+    }
+};
+
+// 2. Group multiple programmatic edits into one Undo step:
+Editor.BeginEditTransaction();
+try
+{
+    Editor.ReplaceRange(new TextPosition(0, 0), new TextPosition(0, 0), "// Header inserted\n");
+    int last = Editor.LineCount - 1;
+    int endCol = Editor.GetLine(last).Length;
+    Editor.ReplaceRange(new TextPosition(last, endCol), new TextPosition(last, endCol), "\n// Footer inserted");
+}
+finally
+{
+    Editor.CommitEditTransaction();
+}
+
+// 3. Track exact line-range deltas:
+Editor.DocumentChanged += (sender, args) =>
+{
+    OutputText.Text = $"Lines {args.FirstLine}..{args.OldEndLine} (delta {args.LineDelta:+#;-#;0})";
+};

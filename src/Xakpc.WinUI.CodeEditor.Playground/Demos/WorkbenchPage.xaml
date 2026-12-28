@@ -13,6 +13,8 @@
                 <x:String>High contrast</x:String>
             </ComboBox>
             <StackPanel Grid.Column="2" x:Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4">
+                <TextBox x:Name="FindBox" Width="156" PlaceholderText="Highlight matches..."
+                         AutomationProperties.Name="Highlight matches" VerticalAlignment="Center" />
                 <Button Style="{StaticResource SubtleButtonStyle}" IsEnabled="{x:Bind Editor.CanUndo}" Click="{x:Bind Editor.Undo}"
                         AutomationProperties.Name="Undo" ToolTipService.ToolTip="Undo (Ctrl+Z)">
                     <FontIcon Glyph="&#xE7A7;" FontSize="16" />
@@ -36,6 +38,8 @@
                                 <CheckBox x:Name="Spaces" Content="Insert spaces" IsChecked="True"/>
                                 <CheckBox x:Name="Numbers" Content="Line numbers" IsChecked="True"/>
                                 <CheckBox x:Name="Current" Content="Highlight current line" IsChecked="True"/>
+                                <CheckBox x:Name="Wrap" Content="Word wrap"/>
+                                <CheckBox x:Name="LineCursorMode" Content="Line cursor mode"/>
                                 <CheckBox x:Name="ReadOnly" Content="Read only"/>
                             </StackPanel>
                         </Flyout>

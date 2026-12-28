@@ -19,7 +19,7 @@
             <TitleBar.Content>
                 <AutoSuggestBox x:Name="SearchBox" MaxWidth="480" VerticalAlignment="Center" QueryIcon="Find"
                                 AutomationProperties.Name="Search demos and languages" ToolTipService.ToolTip="Search (Ctrl+F)"
-                                PlaceholderText="Search demos and languages..." TextChanged="SearchChanged"
+                                PlaceholderText="Search features, recipes, and languages..." TextChanged="SearchChanged"
                                 QuerySubmitted="SearchSubmitted" />
             </TitleBar.Content>
         </TitleBar>
@@ -38,7 +38,7 @@
                                            AutomationProperties.HeadingLevel="Level1" TextWrapping="Wrap" />
                                 <TextBlock x:Name="Description" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
-                            <Button Grid.Column="1" VerticalAlignment="Top" Margin="0,4,0,0" Click="ViewSource"
+                            <Button x:Name="SourceButton" Grid.Column="1" VerticalAlignment="Top" Margin="0,4,0,0" Click="ViewSource"
                                     AutomationProperties.Name="View source" ToolTipService.ToolTip="View XAML and C#">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE943;" FontSize="16" />
@@ -46,9 +46,11 @@
                                 </StackPanel>
                             </Button>
                         </Grid>
-                        <Border Grid.Row="1" Style="{StaticResource SampleCardStyle}">
+                        <Border x:Name="SampleCardBorder" Grid.Row="1" Style="{StaticResource SampleCardStyle}">
                             <ContentControl x:Name="Host" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
                         </Border>
+                        <ContentControl x:Name="GalleryHost" Grid.Row="1" Visibility="Collapsed"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" />
                     </Grid>
                 </ScrollViewer>
                 <ScrollViewer x:Name="SettingsPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Visible">

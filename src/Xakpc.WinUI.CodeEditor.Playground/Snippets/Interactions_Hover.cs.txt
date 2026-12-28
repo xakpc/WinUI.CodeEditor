@@ -1,0 +1,15 @@
+Editor.HoverDelayMs = $(HoverDelayMs);
+Editor.HoverRequested += (sender, args) =>
+{
+    string word = ExtractWord(args.LineText, args.Position.Col);
+    if (string.IsNullOrEmpty(word)) return;
+    args.Content = new StackPanel
+    {
+        Spacing = 4,
+        Children =
+        {
+            new TextBlock { Text = word, FontWeight = FontWeights.SemiBold },
+            new TextBlock { Text = $"Line {args.Position.Line + 1}, Col {args.Position.Col + 1}" }
+        }
+    };
+};

@@ -1,0 +1,66 @@
+<Page
+    x:Class="Xakpc.WinUI.CodeEditor.Playground.Demos.WordWrapPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls"
+    xmlns:controls="using:Xakpc.WinUI.CodeEditor.Playground.Controls">
+    <StackPanel Spacing="24">
+        <controls:ControlExample x:Name="WrapExample" HeaderText="Word wrap and editor layout"
+                                 XamlSource="WordWrap_Layout.xaml.txt"
+                                 CSharpSource="WordWrap_Layout.cs.txt">
+            <code:CodeEditorControl x:Name="WrapEditor" MinHeight="260"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    Language="CSharp" WordWrap="True"
+                                    AutomationProperties.Name="Word wrap editor" />
+            <controls:ControlExample.Options>
+                <StackPanel Spacing="12">
+                    <ToggleSwitch x:Name="WordWrapToggle" Header="WordWrap" IsOn="True" />
+                    <ToggleSwitch x:Name="LineNumbersToggle" Header="ShowLineNumbers" IsOn="True" />
+                    <ToggleSwitch x:Name="CurrentLineToggle" Header="HighlightCurrentLine" IsOn="True" />
+                    <ToggleSwitch x:Name="ReadOnlyToggle" Header="IsReadOnly" IsOn="False" />
+                    <ComboBox x:Name="TabSizeBox" Header="TabSize" SelectedIndex="1" HorizontalAlignment="Stretch">
+                        <x:String>2</x:String>
+                        <x:String>4</x:String>
+                        <x:String>8</x:String>
+                    </ComboBox>
+                    <Slider x:Name="FontSizeSlider" Header="FontSize" Minimum="11" Maximum="20" Value="13" />
+                </StackPanel>
+            </controls:ControlExample.Options>
+            <controls:ControlExample.Substitutions>
+                <controls:ControlExampleSubstitution x:Name="SubWordWrap" Key="WordWrap" Value="True" />
+                <controls:ControlExampleSubstitution x:Name="SubLineNumbers" Key="ShowLineNumbers" Value="True" />
+                <controls:ControlExampleSubstitution x:Name="SubCurrentLine" Key="HighlightCurrentLine" Value="True" />
+                <controls:ControlExampleSubstitution x:Name="SubReadOnly" Key="IsReadOnly" Value="False" />
+                <controls:ControlExampleSubstitution x:Name="SubTabSize" Key="TabSize" Value="4" />
+                <controls:ControlExampleSubstitution x:Name="SubFontSize" Key="FontSize" Value="13" />
+            </controls:ControlExample.Substitutions>
+        </controls:ControlExample>
+
+        <controls:ControlExample x:Name="SelectionExample" HeaderText="Caret vs LineCursor selection mode"
+                                 XamlSource="WordWrap_SelectionMode.xaml.txt"
+                                 CSharpSource="WordWrap_SelectionMode.cs.txt">
+            <code:CodeEditorControl x:Name="SelectionEditor" MinHeight="240"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    Language="CSharp" IsReadOnly="True" SelectionMode="LineCursor"
+                                    AutomationProperties.Name="Selection mode editor" />
+            <controls:ControlExample.Options>
+                <StackPanel Spacing="12">
+                    <ComboBox x:Name="SelectionModeBox" Header="SelectionMode" SelectedIndex="1" HorizontalAlignment="Stretch">
+                        <x:String>Caret</x:String>
+                        <x:String>LineCursor</x:String>
+                    </ComboBox>
+                    <Button x:Name="JumpLineButton" Content="Move to line 4" HorizontalAlignment="Stretch" />
+                    <TextBlock Style="{StaticResource SampleCaptionStyle}"
+                               Text="Click any line or press Up/Down. Drag with the mouse to select text for copying." />
+                </StackPanel>
+            </controls:ControlExample.Options>
+            <controls:ControlExample.Output>
+                <TextBlock x:Name="SelectionOutput" Text="Active line: 1" TextWrapping="Wrap"
+                           Style="{StaticResource SampleCaptionStyle}" />
+            </controls:ControlExample.Output>
+            <controls:ControlExample.Substitutions>
+                <controls:ControlExampleSubstitution x:Name="SubSelectionMode" Key="SelectionMode" Value="LineCursor" />
+            </controls:ControlExample.Substitutions>
+        </controls:ControlExample>
+    </StackPanel>
+</Page>

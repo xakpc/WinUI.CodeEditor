@@ -10,7 +10,8 @@ public sealed partial class HomePage : UserControl
     public HomePage()
     {
         InitializeComponent();
-        Demos.ItemsSource = Gallery.Demos.ToList();
+        Demos.ItemsSource = Gallery.FeaturedStrip.ToList();
+        Recipes.ItemsSource = Gallery.RecipesAndTesting.ToList();
         Languages.ItemsSource = Gallery.Languages.ToList();
     }
 
@@ -23,7 +24,7 @@ public sealed partial class HomePage : UserControl
     {
         // Fit whole cards between the two navigation buttons.
         double width = args.NewSize.Width + StripLayout.MinColumnSpacing;
-        int count = Math.Clamp((int)(width / 224), 1, Gallery.Demos.Length);
+        int count = Math.Clamp((int)(width / 224), 1, Gallery.FeaturedStrip.Length);
         StripLayout.MinItemWidth = width / count - StripLayout.MinColumnSpacing;
         Strip.ChangeView(0, null, null, true);
         UpdateArrows();

@@ -1,0 +1,16 @@
+var zone = new ViewZone(
+    anchor: ViewZoneAnchor.$(Anchor),
+    lineIndex: $(AnchorLine),
+    estimatedHeight: 44,
+    createElement: _ => new Border
+    {
+        Padding = new Thickness(12, 8, 12, 8),
+        CornerRadius = new CornerRadius(6),
+        Child = new TextBlock { Text = "Inline annotation attached to line $(AnchorLineDisplay)." }
+    })
+{
+    AlignToCode = $(AlignToCode:lower)
+};
+
+Editor.AddViewZone(zone);
+// Remove later: Editor.RemoveViewZone(zone.Id);

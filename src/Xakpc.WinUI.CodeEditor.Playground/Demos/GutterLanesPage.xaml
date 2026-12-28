@@ -1,0 +1,87 @@
+<Page
+    x:Class="Xakpc.WinUI.CodeEditor.Playground.Demos.GutterLanesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls"
+    xmlns:controls="using:Xakpc.WinUI.CodeEditor.Playground.Controls">
+    <StackPanel Spacing="24">
+        <controls:ControlExample x:Name="NumbersExample" HeaderText="LineNumberGutterLane and ILineNumberProvider"
+                                 XamlSource="Gutter_LineNumbers.xaml.txt"
+                                 CSharpSource="Gutter_LineNumbers.cs.txt">
+            <code:CodeEditorControl x:Name="NumbersEditor" MinHeight="220"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    Language="CSharp" AutomationProperties.Name="Custom line numbers editor" />
+            <controls:ControlExample.Options>
+                <StackPanel Spacing="12">
+                    <ComboBox x:Name="NumberModeBox" Header="Line number provider" SelectedIndex="0" HorizontalAlignment="Stretch">
+                        <x:String>Dual diff [old#][new#]</x:String>
+                        <x:String>Relative to caret</x:String>
+                        <x:String>Standard 1-based</x:String>
+                    </ComboBox>
+                    <TextBlock Style="{StaticResource SampleCaptionStyle}"
+                               Text="In Relative mode, move the caret to see distances update live." />
+                </StackPanel>
+            </controls:ControlExample.Options>
+            <controls:ControlExample.Substitutions>
+                <controls:ControlExampleSubstitution x:Name="SubLaneSetup" Key="LaneSetup" Value="" />
+            </controls:ControlExample.Substitutions>
+        </controls:ControlExample>
+
+        <controls:ControlExample x:Name="MarkersExample" HeaderText="MarkerGutterLane and MarkerClicked"
+                                 XamlSource="Gutter_Markers.xaml.txt"
+                                 CSharpSource="Gutter_Markers.cs.txt">
+            <code:CodeEditorControl x:Name="MarkersEditor" MinHeight="220"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    Language="CSharp" AutomationProperties.Name="Gutter markers editor" />
+            <controls:ControlExample.Options>
+                <StackPanel Spacing="12">
+                    <ComboBox x:Name="MarkerStyleBox" Header="Marker preset" SelectedIndex="0" HorizontalAlignment="Stretch">
+                        <x:String>Breakpoints (●)</x:String>
+                        <x:String>Git diff bars (▎)</x:String>
+                        <x:String>Review notes (◆)</x:String>
+                    </ComboBox>
+                    <Button x:Name="ToggleLine3Button" Content="Toggle marker on line 3" HorizontalAlignment="Stretch" />
+                </StackPanel>
+            </controls:ControlExample.Options>
+            <controls:ControlExample.Output>
+                <TextBlock x:Name="MarkersOutput" Text="Click a marker in the gutter." TextWrapping="Wrap"
+                           Style="{StaticResource SampleCaptionStyle}" />
+            </controls:ControlExample.Output>
+            <controls:ControlExample.Substitutions>
+                <controls:ControlExampleSubstitution x:Name="SubLaneWidth" Key="LaneWidth" Value="20" />
+                <controls:ControlExampleSubstitution x:Name="SubGlyph" Key="Glyph" Value="●" />
+                <controls:ControlExampleSubstitution x:Name="SubFontSize" Key="FontSize" Value="12" />
+                <controls:ControlExampleSubstitution x:Name="SubColorExpr" Key="ColorExpr" Value="Color.FromArgb(255, 229, 20, 0)" />
+            </controls:ControlExample.Substitutions>
+        </controls:ControlExample>
+
+        <controls:ControlExample x:Name="WidgetsExample" HeaderText="WidgetGutterLane (pinned buttons vs hover-only overlay)"
+                                 XamlSource="Gutter_Widgets.xaml.txt"
+                                 CSharpSource="Gutter_Widgets.cs.txt">
+            <code:CodeEditorControl x:Name="WidgetsEditor" MinHeight="220"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    Language="CSharp" AutomationProperties.Name="Gutter widgets editor" />
+            <controls:ControlExample.Options>
+                <StackPanel Spacing="12">
+                    <ComboBox x:Name="WidgetModeBox" Header="Widget mode" SelectedIndex="0" HorizontalAlignment="Stretch">
+                        <x:String>Pinned Run buttons (▶)</x:String>
+                        <x:String>Hover-only '+' overlaid on markers</x:String>
+                    </ComboBox>
+                    <TextBlock Style="{StaticResource SampleCaptionStyle}"
+                               Text="Hover or click gutter buttons to invoke actions anchored to specific lines." />
+                </StackPanel>
+            </controls:ControlExample.Options>
+            <controls:ControlExample.Output>
+                <TextBlock x:Name="WidgetsOutput" Text="Click a gutter widget button." TextWrapping="Wrap"
+                           Style="{StaticResource SampleCaptionStyle}" />
+            </controls:ControlExample.Output>
+            <controls:ControlExample.Substitutions>
+                <controls:ControlExampleSubstitution x:Name="SubShowOnlyOnHover" Key="ShowOnlyOnHover" Value="False" />
+                <controls:ControlExampleSubstitution x:Name="SubOverlaysPreviousLane" Key="OverlaysPreviousLane" Value="False" />
+                <controls:ControlExampleSubstitution x:Name="SubHasWidgetExpr" Key="HasWidgetExpr" Value="line is 0 or 4" />
+                <controls:ControlExampleSubstitution x:Name="SubWidgetGlyph" Key="WidgetGlyph" Value="▶" />
+                <controls:ControlExampleSubstitution x:Name="SubLeadingLanes" Key="LeadingLanes" Value="new LineNumberGutterLane()," />
+            </controls:ControlExample.Substitutions>
+        </controls:ControlExample>
+    </StackPanel>
+</Page>

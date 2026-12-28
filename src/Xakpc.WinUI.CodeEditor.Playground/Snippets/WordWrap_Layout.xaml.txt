@@ -1,0 +1,9 @@
+<code:CodeEditorControl
+    x:Name="Editor"
+    Language="CSharp"
+    WordWrap="$(WordWrap)"
+    ShowLineNumbers="$(ShowLineNumbers)"
+    HighlightCurrentLine="$(HighlightCurrentLine)"
+    IsReadOnly="$(IsReadOnly)"
+    TabSize="$(TabSize)"
+    FontSize="$(FontSize)" />

@@ -1,0 +1,20 @@
+var widgetLane = new WidgetGutterLane(width: 28)
+{
+    ShowOnlyOnHover = $(ShowOnlyOnHover:lower),
+    OverlaysPreviousLane = $(OverlaysPreviousLane:lower),
+    WidgetHeight = 20,
+    HasWidget = line => $(HasWidgetExpr),
+    CreateWidget = () => new Button { Width = 22, Height = 20, Padding = new Thickness(0) },
+    BindWidget = (line, element) =>
+    {
+        var button = (Button)element;
+        button.Content = "$(WidgetGlyph)";
+        button.Tag = line;
+    }
+};
+
+Editor.SetGutterLanes(new GutterLane[]
+{
+    $(LeadingLanes)
+    widgetLane
+});

@@ -1,0 +1,59 @@
+<Page
+    x:Class="Xakpc.WinUI.CodeEditor.Playground.Demos.DecorationsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls"
+    xmlns:controls="using:Xakpc.WinUI.CodeEditor.Playground.Controls">
+    <StackPanel Spacing="24">
+        <controls:ControlExample x:Name="LineExample" HeaderText="Line decorations (full-line tint, gutter-only tint, left accent bar)"
+                                 XamlSource="Decorations_Line.xaml.txt"
+                                 CSharpSource="Decorations_Line.cs.txt">
+            <code:CodeEditorControl x:Name="LineEditor" MinHeight="220"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    Language="CSharp" AutomationProperties.Name="Line decorations editor" />
+            <controls:ControlExample.Options>
+                <StackPanel Spacing="12">
+                    <ToggleSwitch x:Name="GutterOnlyToggle" Header="Gutter-only tint" IsOn="False" />
+                    <ToggleSwitch x:Name="AccentBarToggle" Header="Show left accent bar" IsOn="True" />
+                </StackPanel>
+            </controls:ControlExample.Options>
+            <controls:ControlExample.Substitutions>
+                <controls:ControlExampleSubstitution x:Name="SubRemovedBg" Key="RemovedBg" Value="Color.FromArgb(40, 239, 68, 68)" />
+                <controls:ControlExampleSubstitution x:Name="SubRemovedGutterBg" Key="RemovedGutterBg" Value="null" />
+                <controls:ControlExampleSubstitution x:Name="SubAddedBg" Key="AddedBg" Value="Color.FromArgb(40, 34, 197, 94)" />
+                <controls:ControlExampleSubstitution x:Name="SubAddedGutterBg" Key="AddedGutterBg" Value="null" />
+                <controls:ControlExampleSubstitution x:Name="SubAccentRemoved" Key="AccentRemoved" Value="Color.FromArgb(255, 239, 68, 68)" />
+                <controls:ControlExampleSubstitution x:Name="SubAccentAdded" Key="AccentAdded" Value="Color.FromArgb(255, 34, 197, 94)" />
+            </controls:ControlExample.Substitutions>
+        </controls:ControlExample>
+
+        <controls:ControlExample x:Name="RangeExample" HeaderText="Range decorations (Highlight, Squiggle, Underline, Foreground)"
+                                 XamlSource="Decorations_Range.xaml.txt"
+                                 CSharpSource="Decorations_Range.cs.txt">
+            <code:CodeEditorControl x:Name="RangeEditor" MinHeight="240"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    Language="CSharp" AutomationProperties.Name="Range decorations editor" />
+            <controls:ControlExample.Options>
+                <StackPanel Spacing="12">
+                    <ComboBox x:Name="KindBox" Header="DecorationKind" SelectedIndex="0" HorizontalAlignment="Stretch">
+                        <x:String>Highlight</x:String>
+                        <x:String>Squiggle</x:String>
+                        <x:String>Underline</x:String>
+                        <x:String>Foreground</x:String>
+                    </ComboBox>
+                    <TextBox x:Name="QueryBox" Header="Highlight text" Text="token"
+                             PlaceholderText="Type text to decorate..." />
+                </StackPanel>
+            </controls:ControlExample.Options>
+            <controls:ControlExample.Output>
+                <TextBlock x:Name="RangeOutput" Text="0 matches" TextWrapping="Wrap"
+                           Style="{StaticResource SampleCaptionStyle}" />
+            </controls:ControlExample.Output>
+            <controls:ControlExample.Substitutions>
+                <controls:ControlExampleSubstitution x:Name="SubKind" Key="Kind" Value="Highlight" />
+                <controls:ControlExampleSubstitution x:Name="SubQuery" Key="Query" Value="token" />
+                <controls:ControlExampleSubstitution x:Name="SubColorExpr" Key="ColorExpr" Value="Color.FromArgb(90, 245, 158, 11)" />
+            </controls:ControlExample.Substitutions>
+        </controls:ControlExample>
+    </StackPanel>
+</Page>

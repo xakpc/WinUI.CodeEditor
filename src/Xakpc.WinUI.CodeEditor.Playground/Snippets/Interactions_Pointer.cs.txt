@@ -1,0 +1,18 @@
+Editor.PointerPositionMoved += (sender, args) =>
+{
+    bool modifierOk = !$(RequireCtrl:lower) || args.Modifiers.HasFlag(VirtualKeyModifiers.Control);
+    if (modifierOk && TryGetUrlAt(Editor.GetLine(args.Position.Line), args.Position.Col, out _))
+    {
+        args.CursorShape = $(CursorExpr);
+    }
+};
+
+Editor.PreviewPositionPressed += (sender, args) =>
+{
+    bool modifierOk = !$(RequireCtrl:lower) || args.Modifiers.HasFlag(VirtualKeyModifiers.Control);
+    if (modifierOk && TryGetUrlAt(Editor.GetLine(args.Position.Line), args.Position.Col, out string url))
+    {
+        OutputText.Text = $"Navigate to {url}";
+        args.Handled = true;
+    }
+};

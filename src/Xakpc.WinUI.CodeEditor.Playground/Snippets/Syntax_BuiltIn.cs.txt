@@ -1,0 +1,3 @@
+Editor.Language = SyntaxLanguage.$(Language);
+Editor.RequestedTheme = ElementTheme.$(Theme);
+Editor.LoadText(sampleCode);
