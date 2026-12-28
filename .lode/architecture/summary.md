@@ -1,0 +1,76 @@
+# Architecture Summary
+
+`Xakpc.WinUI.CodeEditor` separates pure-C# text, undo, and syntax logic from the WinUI 3 input and render layer. This split keeps core code fast, deterministic, and testable without a XAML runtime.
+
+Related: [rendering-prior-art.md](rendering-prior-art.md), [text-and-undo.md](text-and-undo.md), [syntax-plugins.md](syntax-plugins.md), [../practices.md](../practices.md), [../plans/roadmap.md](../plans/roadmap.md).
+
+## Subsystem Boundaries
+
+```mermaid
+flowchart LR
+    Host["Host WinUI App or Playground"] <-->|Text, Language, Theme, Events| Control["CodeEditorControl (WinUI 3)"]
+    Control --> Input["Input and Selection"]
+    Input -->|ApplyUserRangeEdit| Funnel["CommitEdit Funnel"]
+    Funnel --> Doc["Core/EditorDocument"]
+    Funnel --> Undo["Core/EditHistory"]
+    Funnel --> Sync["Debounced Text DP Sync"]
+    Control --> Renderer["Virtualized Render Surface"]
+    Renderer --> Gutter["Virtualized Gutter"]
+    Renderer --> Syntax["ISyntaxHighlighter Plugin"]
+    Syntax -.->|default| BuiltIn["Syntax/SyntaxLexer"]
+    Syntax -.->|optional| Plugins["TextMate or Tree-sitter"]
+```
+
+## Current Repository Modules
+
+- `Xakpc.WinUI.CodeEditor/Core/TextPosition.cs` - Zero-based `(Line, Col)` value type.
+- `Xakpc.WinUI.CodeEditor/Core/EditorDocument.cs` - Pure-C# line buffer, selection state, and range edits.
+- `Xakpc.WinUI.CodeEditor/Core/EditHistory.cs` - Delta undo and redo journal with a reusable `char[]` arena.
+- `Xakpc.WinUI.CodeEditor/Syntax/SyntaxLexer.cs` - Stateful 14-language lexical highlighter with no external dependencies.
+- `Xakpc.WinUI.CodeEditor/Controls/CursorCanvas.cs` - `Canvas` subclass that scopes `ProtectedCursor` to the editor area.
+- `Xakpc.WinUI.CodeEditor/Themes/SyntaxColors.xaml` - Dark, Light, and HighContrast brush resources.
+- `Xakpc.WinUI.CodeEditor/Assets/Fonts/` - Bundled Hack v3.003 fonts (`Regular`, `Bold`, `Italic`, `BoldItalic`).
+- `Xakpc.WinUI.CodeEditor.Playground/` - Interactive WinUI 3 showcase application hosting all editor use cases, demos, stress tests, and Release Native AOT checks.
+
+## Concrete Wiring Pattern
+
+```csharp
+// Pure-C# core objects have no WinUI dependency.
+var document = new EditorDocument();
+var history = new EditHistory();
+
+document.SetText(initialText);
+history.Clear();
+
+var language = SyntaxLexer.Detect(filePath);
+var editor = new CodeEditorControl { Language = language };
+editor.LoadText(initialText);
+```
+
+## Core Invariants and Contracts
+
+1. **Single source of truth**: `EditorDocument` owns text and selection (`Caret` and `Anchor`). The public `Text` dependency property syncs outward on a debounced timer (`150` to `200 ms`, gated by `Document.Version`) and inward on external assignment only.
+2. **Single mutation funnel**: Every user edit flows through one range-edit funnel (`ApplyUserRangeEdit` to `CommitEdit`). The funnel updates `EditorDocument`, writes one delta to `EditHistory`, invalidates syntax state, repaints visible lines, and restarts `Text` sync.
+3. **Render-time highlighting**: Highlighters return `SyntaxToken` spans on demand. Highlighters do not modify document text or undo history.
+4. **Fixed line metrics**: Compute `Pitch` (`Math.Round(FontSize * 1.5)`) and monospace character width once per font, size, or DPI change. Gutter rows and text rows align mathematically without per-line measurement.
+5. **Instance isolation**: Do not use static control singletons. Each control instance owns its document, history, caches, timers, and GPU resources.
+
+## Design Decisions
+
+1. **Rendering backend**. [CodeEditorControl](editor-control.md) uses one Win2D surface. The renderer uses opaque colors, cached layouts and a separate XAML caret. See [verification](verification.md) for the release checks.
+2. **Surface and v1 editing rules**:
+   - Draw an opaque editor surface by default so DirectWrite ClearType renders cleanly.
+   - Support whole-line Cut and Copy when `Ctrl+X` or `Ctrl+C` runs with an empty selection.
+   - Preserve original `\r\n` or `\n` line endings on load and export.
+   - Defer host decoration ranges (search matches and squiggles) to Stage 4.
+3. **Syntax plugin contract**: Use `ISyntaxHighlighter` with `int lineIndex`, `int` line state, and `TokenClass` spans so theme lookup stays O(1). See [syntax-plugins.md](syntax-plugins.md).
+4. **Two-project layout**: Ship `Xakpc.WinUI.CodeEditor` as the single NuGet control library, and use `Xakpc.WinUI.CodeEditor.Playground` as the real interactive WinUI 3 app for all demos, stress benchmarks, and Release Native AOT verification. Keep `Core/` and `Syntax/` pure C# with no WinUI references.
+
+## Build Platforms
+
+The solution maps both projects to x64, x86, and ARM64. The library produces portable managed code. The host selects the matching native Win2D DLL with its Windows runtime identifier. A direct library build with no platform uses the current processor to resolve Win2D. Keep the solution mapping explicit. An AnyCPU solution mapping alone cannot select a native library.
+
+## Lessons Learned
+
+- Separating `Core/` and `Syntax/` from WinUI lets automated tests run on any machine with `dotnet test`.
+- Keeping the blinking caret as a XAML `Rectangle` avoids GPU canvas redraws every 530 ms.

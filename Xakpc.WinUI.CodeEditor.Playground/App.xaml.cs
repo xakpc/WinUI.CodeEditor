@@ -1,4 +1,4 @@
-using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Xaml;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -18,9 +18,21 @@ namespace Xakpc.WinUI.CodeEditor.Playground
         /// </summary>
         public App()
         {
+#if EDITOR_PERF
+            UnhandledException += (_, args) => LogFailure(args.Message, args.Exception);
+#endif
             InitializeComponent();
         }
 
+#if EDITOR_PERF
+        internal void CloseWindow() => _window?.Close();
+
+        private static void LogFailure(string message, Exception? ex)
+        {
+            string report = Path.Combine(Path.GetTempPath(), $"editor-perf-{Environment.ProcessId}.txt");
+            File.AppendAllText(report, $"{message}\n{ex}\nFAIL\n");
+        }
+#endif
 
         /// <summary>
         /// Invoked when the application is launched.
@@ -28,7 +40,19 @@ namespace Xakpc.WinUI.CodeEditor.Playground
         /// <param name="args">Details about the launch request and process.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
+#if EDITOR_PERF
+            try
+            {
+                OpenWindow();
+            }
+            catch (Exception ex)
+            {
+                LogFailure("Startup", ex);
+                throw;
+            }
+#else
             OpenWindow();
+#endif
         }
 
         private void OpenWindow()

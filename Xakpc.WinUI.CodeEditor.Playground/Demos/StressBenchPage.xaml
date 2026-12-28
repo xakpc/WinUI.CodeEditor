@@ -1,0 +1,23 @@
+<Page
+    x:Class="Xakpc.WinUI.CodeEditor.Playground.Demos.StressBenchPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls">
+    <Grid Margin="16,0,16,16" RowSpacing="12" RowDefinitions="Auto,*,Auto">
+        <StackPanel Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="50k lines" Click="LoadCode"/>
+                <Button Content="100k JSON" Click="LoadLong"/>
+                <Button Content="20k lines" Click="LoadState"/>
+                <Button Content="Toggle /*" Click="ToggleComment"/>
+                <Button Content="Run burst" Click="RunBurst"/>
+                <Button Content="Reload" Click="Reload"/>
+            </StackPanel>
+            <TextBlock x:Name="Result" TextWrapping="Wrap" Text="Scroll or edit the file to measure draw and edit times. The burst test replaces the sample."/>
+        </StackPanel>
+        <Grid Grid.Row="1" x:Name="Container">
+            <code:CodeEditorControl x:Name="Editor" />
+        </Grid>
+        <TextBlock Grid.Row="2" x:Name="Performance" TextWrapping="Wrap"/>
+    </Grid>
+</Page>

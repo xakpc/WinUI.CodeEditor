@@ -8,11 +8,43 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Platforms>x64;x86;ARM64</Platforms>
+    <!-- Keep the managed package portable. Win2D resolves its native asset from the build platform or RID. -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and ('$(Platform)' == '' or '$(Platform)' == 'AnyCPU')">win-$([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant())</RuntimeIdentifier>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Authors>Xakpc</Authors>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Virtualized WinUI 3 code editor with undo, line numbers and pluggable syntax highlighting.</Description>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>
 
   <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+    <None Update="buildTransitive\Xakpc.WinUI.CodeEditor.targets" Pack="true" PackagePath="buildTransitive\Xakpc.WinUI.CodeEditor.targets" />
+    <!-- Hack code font (MIT / Bitstream Vera, see Assets\Fonts\Hack-LICENSE.md) -->
+    <Content Include="Assets\Fonts\Hack-*.ttf" Pack="false" />
+    <Content Include="Assets\Fonts\Hack-LICENSE.md" Pack="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" PrivateAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.3.2" />
   </ItemGroup>
+  <PropertyGroup>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);PackEditorFonts</TargetsForTfmSpecificBuildOutput>
+    <AllowedOutputExtensionsInPackageBuildOutputFolder>$(AllowedOutputExtensionsInPackageBuildOutputFolder);.ttf;.md</AllowedOutputExtensionsInPackageBuildOutputFolder>
+  </PropertyGroup>
+  <Target Name="PublishEditorFonts" BeforeTargets="GetCopyToPublishDirectoryItems">
+    <ItemGroup>
+      <ContentWithTargetPath Update="Assets\Fonts\Hack-*" CopyToPublishDirectory="PreserveNewest"
+                             TargetPath="$(AssemblyName)\%(Identity)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="PackEditorFonts">
+    <ItemGroup>
+      <_EditorFont Include="Assets\Fonts\Hack-*" />
+      <BuildOutputInPackage Include="@(_EditorFont)" TargetPath="$(AssemblyName)\%(_EditorFont.Identity)" />
+    </ItemGroup>
+  </Target>
 </Project>

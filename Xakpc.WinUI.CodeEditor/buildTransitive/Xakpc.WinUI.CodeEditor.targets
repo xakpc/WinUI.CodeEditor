@@ -1,0 +1,14 @@
+<Project>
+  <!-- WinUI embeds XBF in the library PRI. DirectWrite opens the font files by path. -->
+  <ItemGroup>
+    <Content Include="$(MSBuildThisFileDirectory)..\lib\*\Xakpc.WinUI.CodeEditor\Assets\Fonts\Hack-*"
+             Link="Xakpc.WinUI.CodeEditor\Assets\Fonts\%(Filename)%(Extension)"
+             TargetPath="Xakpc.WinUI.CodeEditor\Assets\Fonts\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             Pack="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\lib\*\Xakpc.WinUI.CodeEditor.pri"
+          Link="Xakpc.WinUI.CodeEditor.pri" TargetPath="Xakpc.WinUI.CodeEditor.pri"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+          Pack="false" />
+  </ItemGroup>
+</Project>

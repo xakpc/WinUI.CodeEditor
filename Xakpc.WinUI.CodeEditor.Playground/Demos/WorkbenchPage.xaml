@@ -1,0 +1,55 @@
+<Page
+    x:Class="Xakpc.WinUI.CodeEditor.Playground.Demos.WorkbenchPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls">
+    <Grid Margin="16,0,16,16" RowSpacing="12" RowDefinitions="Auto,*,Auto">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+            <ComboBox x:Name="Languages" Width="144" AutomationProperties.Name="Language and sample" />
+            <ComboBox x:Name="Theme" Grid.Column="1" SelectedIndex="0" AutomationProperties.Name="Theme">
+                <x:String>System</x:String>
+                <x:String>Dark</x:String>
+                <x:String>Light</x:String>
+                <x:String>High contrast</x:String>
+            </ComboBox>
+            <Button Grid.Column="3" IsEnabled="{x:Bind Editor.CanUndo}" Click="{x:Bind Editor.Undo}" ToolTipService.ToolTip="Undo (Ctrl+Z)">
+                <SymbolIcon Symbol="Undo" />
+            </Button>
+            <Button Grid.Column="4" IsEnabled="{x:Bind Editor.CanRedo}" Click="{x:Bind Editor.Redo}" ToolTipService.ToolTip="Redo (Ctrl+Y)">
+                <SymbolIcon Symbol="Redo" />
+            </Button>
+            <Button Grid.Column="5" Content="Editor settings">
+                <Button.Flyout>
+                    <Flyout>
+                        <StackPanel Spacing="8" Width="220">
+                            <NumberBox Header="Font size" Minimum="10" Maximum="28" Value="13"
+                                       SpinButtonPlacementMode="Inline" x:Name="SizePicker" />
+                            <ComboBox Header="Tab width" x:Name="Tabs" SelectedIndex="1" HorizontalAlignment="Stretch">
+                                <x:String>2</x:String>
+                                <x:String>4</x:String>
+                                <x:String>8</x:String>
+                            </ComboBox>
+                            <CheckBox x:Name="Spaces" Content="Insert spaces" IsChecked="True"/>
+                            <CheckBox x:Name="Numbers" Content="Line numbers" IsChecked="True"/>
+                            <CheckBox x:Name="Current" Content="Highlight current line" IsChecked="True"/>
+                            <CheckBox x:Name="ReadOnly" Content="Read only"/>
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
+        <Border Grid.Row="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+            <code:CodeEditorControl x:Name="Editor"/>
+        </Border>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="Position" />
+                <TextBlock x:Name="Performance" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <ComboBox Grid.Column="1" x:Name="Ending" AutomationProperties.Name="Line ending">
+                <x:String>LF</x:String>
+                <x:String>CRLF</x:String>
+            </ComboBox>
+        </Grid>
+    </Grid>
+</Page>

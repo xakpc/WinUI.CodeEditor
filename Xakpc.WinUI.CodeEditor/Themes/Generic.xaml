@@ -1,0 +1,12 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="ms-appx:///Xakpc.WinUI.CodeEditor/Themes/SyntaxColors.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <Style TargetType="code:CodeEditorControl">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="IsTabStop" Value="True" />
+    </Style>
+</ResourceDictionary>

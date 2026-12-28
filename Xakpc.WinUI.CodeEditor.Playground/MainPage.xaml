@@ -2,5 +2,36 @@
     x:Class="Xakpc.WinUI.CodeEditor.Playground.MainPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid />
+    <NavigationView x:Name="Shell" IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
+                    OpenPaneLength="220" PaneDisplayMode="Auto" IsTitleBarAutoPaddingEnabled="False"
+                    SelectionChanged="Navigate">
+        <NavigationView.MenuItems>
+            <NavigationViewItem Content="Workbench">
+                <NavigationViewItem.Icon>
+                    <FontIcon Glyph="&#xE70F;"/>
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+            <NavigationViewItem Content="Stress bench">
+                <NavigationViewItem.Icon>
+                    <FontIcon Glyph="&#xEC4A;"/>
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+            <NavigationViewItem Content="Custom plugin">
+                <NavigationViewItem.Icon>
+                    <FontIcon Glyph="&#xE943;"/>
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+            <NavigationViewItem Content="Multiple editors">
+                <NavigationViewItem.Icon>
+                    <FontIcon Glyph="&#xE8A9;"/>
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+            <NavigationViewItem Content="Edge cases">
+                <NavigationViewItem.Icon>
+                    <FontIcon Glyph="&#xE8D2;"/>
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+        </NavigationView.MenuItems>
+        <ContentControl x:Name="Host" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+    </NavigationView>
 </Page>

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <DefineConstants Condition="'$(EditorPerf)' == 'true'">$(DefineConstants);EDITOR_PERF</DefineConstants>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
@@ -51,7 +52,8 @@
     <PropertyGroup> above to opt out.
   -->
   <ItemGroup>
-    <ProjectReference Include="..\Xakpc.WinUI.CodeEditor\Xakpc.WinUI.CodeEditor.csproj" />
+    <ProjectReference Condition="'$(EditorPackageVersion)' == ''" Include="..\Xakpc.WinUI.CodeEditor\Xakpc.WinUI.CodeEditor.csproj" />
+    <PackageReference Condition="'$(EditorPackageVersion)' != ''" Include="Xakpc.WinUI.CodeEditor" Version="$(EditorPackageVersion)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -69,4 +71,9 @@
     <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
   </PropertyGroup>
 
+  <!-- Publish Properties -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PublishAot>true</PublishAot>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
 </Project>

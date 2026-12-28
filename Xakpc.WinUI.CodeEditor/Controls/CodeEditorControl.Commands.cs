@@ -1,0 +1,149 @@
+using System.Diagnostics;
+using System.Text;
+using Windows.ApplicationModel.DataTransfer;
+using Xakpc.WinUI.CodeEditor.Core;
+
+namespace Xakpc.WinUI.CodeEditor.Controls;
+
+public sealed partial class CodeEditorControl
+{
+    /// <summary>Reverses the most recent user edit and restores the previous selection.</summary>
+    public void Undo()
+    {
+        if (CanUndo) Restore(_history.Undo()!.Value);
+    }
+
+    /// <summary>Reapplies a previously undone edit.</summary>
+    public void Redo()
+    {
+        if (CanRedo) Restore(_history.Redo()!.Value);
+    }
+
+    private void Restore(EditDelta delta)
+    {
+        long timestamp = Stopwatch.GetTimestamp();
+        int count = LineCount;
+        int first = _doc.PositionAt(delta.Offset).Line;
+        int last = _doc.PositionAt(delta.Offset + delta.RemoveLength).Line;
+        UpdateWidths(first, last, false, remove: true);
+        _doc.ApplyDelta(delta.Offset, delta.RemoveLength, delta.InsertText);
+        _doc.Anchor = _doc.PositionAt(delta.Anchor);
+        _doc.Caret = _doc.PositionAt(delta.Caret);
+        CommitEdit(first, last, LineCount - count, timestamp);
+    }
+
+    /// <summary>Selects the entire document.</summary>
+    public void SelectAll() => Select(default, _doc.EndPosition());
+
+    private TextPosition AfterLine(int line) => line + 1 < LineCount ? new(line + 1, 0) : _doc.EndPosition();
+
+    private void Copy(bool cut)
+    {
+        if (cut && IsReadOnly) return;
+        var start = SelectionStart;
+        var end = SelectionEnd;
+        string text;
+        if (HasSelection) text = _doc.GetSelectedText();
+        else
+        {
+            int line = start.Line;
+            text = _doc.Lines[line] + "\n";
+            start = new(line, 0);
+            end = AfterLine(line);
+            if (line == LineCount - 1 && line > 0) start = new(line - 1, _doc.Lines[line - 1].Length);
+        }
+        try
+        {
+            var data = new DataPackage();
+            data.SetText(LineEnding == LineEnding.CrLf ? text.Replace("\n", "\r\n") : text);
+            Clipboard.SetContent(data);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            return;
+        }
+        if (cut) ApplyUserRangeEdit(start, end, "", true);
+    }
+
+    private async void Paste()
+    {
+        if (IsReadOnly) return;
+        int version = _doc.Version;
+        var anchor = _doc.Anchor;
+        var caret = _doc.Caret;
+        try
+        {
+            var data = Clipboard.GetContent();
+            if (!data.Contains(StandardDataFormats.Text)) return;
+            string text = await data.GetTextAsync().AsTask();
+            if (!IsLoaded || version != _doc.Version || anchor != _doc.Anchor || caret != _doc.Caret) return;
+            if (text.Length > 0) Insert(text);
+        }
+        catch (Exception ex) { Debug.WriteLine(ex); }
+    }
+
+    private void NewLine()
+    {
+        var pos = SelectionStart;
+        string line = _doc.Lines[pos.Line];
+        int indent = 0;
+        while (indent < pos.Col && line[indent] is ' ' or '\t') indent++;
+        Insert("\n" + line[..indent]);
+    }
+
+    internal void Indent(bool remove)
+    {
+        if (IsReadOnly) return;
+        int size = TabSize;
+        if (!remove && SelectionStart.Line == SelectionEnd.Line)
+        {
+            Insert(InsertSpaces ? new string(' ', size - Visual(SelectionStart) % size) : "\t");
+            return;
+        }
+
+        int first = SelectionStart.Line;
+        int last = SelectionEnd.Line;
+        if (last > first && SelectionEnd.Col == 0) last--;
+        string indent = InsertSpaces ? new string(' ', size) : "\t";
+        var anchor = _doc.Anchor;
+        var caret = _doc.Caret;
+        var builder = new StringBuilder();
+        bool changed = false;
+        for (int i = first; i <= last; i++)
+        {
+            string line = _doc.Lines[i];
+            if (i != first) builder.Append('\n');
+            int shift;
+            if (remove)
+            {
+                int count = 0;
+                if (line.StartsWith('\t')) count = 1;
+                else while (count < size && count < line.Length && line[count] == ' ') count++;
+                shift = -count;
+                builder.Append(line.AsSpan(count));
+            }
+            else
+            {
+                shift = indent.Length;
+                builder.Append(indent).Append(line);
+            }
+            changed |= shift != 0;
+            if (i == anchor.Line) anchor = new(i, Math.Max(0, anchor.Col + shift));
+            if (i == caret.Line) caret = new(i, Math.Max(0, caret.Col + shift));
+        }
+        if (changed)
+            ApplyUserRangeEdit(new(first, 0), new(last, _doc.Lines[last].Length), builder.ToString(), true, anchor, caret);
+    }
+
+    internal void Delete(bool back, bool word)
+    {
+        if (HasSelection) Insert("");
+        else
+        {
+            var pos = _doc.Caret;
+            var other = Step(back, word, backspace: true);
+            ApplyUserRangeEdit(back ? other : pos, back ? pos : other, "", word || pos.Line != other.Line);
+        }
+    }
+}
