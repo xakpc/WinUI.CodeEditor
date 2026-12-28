@@ -16,10 +16,19 @@ public sealed class BuiltInSyntaxHighlighter(SyntaxLanguage language) : ISyntaxH
     private static readonly BuiltInSyntaxHighlighter[] Instances = Enum.GetValues<SyntaxLanguage>()
         .Select(value => new BuiltInSyntaxHighlighter(value)).ToArray();
 
+    /// <summary>The built-in language grammar used by this highlighter.</summary>
+    public SyntaxLanguage Language => language;
+
     /// <summary>Returns the shared highlighter for a language.</summary>
     public static BuiltInSyntaxHighlighter For(SyntaxLanguage value) => Instances[(int)value];
 
     /// <inheritdoc/>
     public int TokenizeLine(int lineIndex, ReadOnlySpan<char> line, int stateIn, List<SyntaxToken> tokens) =>
         SyntaxLexer.TokenizeLine(line, language, stateIn, tokens);
+
+    internal int ScanLineState(ReadOnlySpan<char> line, int stateIn) =>
+        SyntaxLexer.ScanLineState(line, language, stateIn);
+
+    internal void TokenizeWindow(ReadOnlySpan<char> line, int stateIn, List<SyntaxToken> tokens, int clipStart, int clipEnd) =>
+        SyntaxLexer.TokenizeWindow(line, language, stateIn, tokens, clipStart, clipEnd);
 }

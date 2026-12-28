@@ -22,13 +22,40 @@ internal sealed class SyntaxStateCache
 
     private int Scan(int line, EditorDocument doc, ISyntaxHighlighter lexer)
     {
+        int stateIn = StateAt(line, lexer);
+        if (lexer is BuiltInSyntaxHighlighter builtIn)
+            return builtIn.ScanLineState(doc.Lines[line], stateIn);
+
         _scratch.Clear();
-        return lexer.TokenizeLine(line, doc.Lines[line], StateAt(line, lexer), _scratch);
+        return lexer.TokenizeLine(line, doc.Lines[line], stateIn, _scratch);
     }
 
     public void EnsureValidThrough(int last, EditorDocument doc, ISyntaxHighlighter lexer)
     {
         last = Math.Min(last, doc.LineCount - 1);
+        if (_validThroughLine >= last) return;
+
+        if (lexer is BuiltInSyntaxHighlighter builtIn)
+        {
+            var lang = builtIn.Language;
+            if (lang is SyntaxLanguage.Plain or SyntaxLanguage.Json or SyntaxLanguage.Yaml or SyntaxLanguage.Shell)
+            {
+                Array.Clear(_lineEndStates, _validThroughLine + 1, last - _validThroughLine);
+                _validThroughLine = last;
+                return;
+            }
+
+            var lines = doc.Lines;
+            int state = _validThroughLine < 0 ? 0 : _lineEndStates[_validThroughLine];
+            for (int line = _validThroughLine + 1; line <= last; line++)
+            {
+                state = SyntaxLexer.ScanLineState(lines[line], lang, state);
+                _lineEndStates[line] = state;
+            }
+            _validThroughLine = last;
+            return;
+        }
+
         while (_validThroughLine < last)
         {
             int line = _validThroughLine + 1;

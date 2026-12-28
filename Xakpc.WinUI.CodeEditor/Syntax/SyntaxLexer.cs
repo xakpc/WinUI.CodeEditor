@@ -1,3 +1,7 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
+using static Xakpc.WinUI.CodeEditor.Syntax.SyntaxGrammars;
+
 namespace Xakpc.WinUI.CodeEditor.Syntax;
 
 /// <summary>Semantic role of a syntax span.</summary>
@@ -62,15 +66,17 @@ public enum SyntaxLanguage
     /// <summary>PowerShell grammar.</summary>
     PowerShell,
     /// <summary>Shell grammar.</summary>
-    Shell
+    Shell,
+    /// <summary>Markdown grammar.</summary>
+    Markdown
 }
 
 /// <summary>
-/// Small, allocation-light lexical highlighter. It is not a parser: it classifies keywords,
-/// strings, comments, numbers, preprocessor lines, tags and a few identifier heuristics
-/// (method = identifier followed by '(', type = PascalCase identifier not after '.').
-/// State (block comments, verbatim/raw/template strings, XML tags) carries across lines, so
-/// callers tokenize a contiguous run of lines in one call.
+/// Allocation-light, SIMD-accelerated lexical highlighter. Classifies keywords, strings,
+/// comments, numbers, preprocessor lines, tags, and identifier heuristics (method = identifier
+/// followed by '(', type = PascalCase identifier not after '.').
+/// Cross-line state (block comments, verbatim/raw/template/triple strings, XML comments/tags/CDATA,
+/// Markdown fences) is packed into a single <see cref="int"/>.
 /// Text not covered by a token is plain text.
 /// </summary>
 public static class SyntaxLexer
@@ -101,6 +107,7 @@ public static class SyntaxLexer
             ".sql" => SyntaxLanguage.Sql,
             ".ps1" or ".psm1" or ".psd1" => SyntaxLanguage.PowerShell,
             ".sh" or ".bash" or ".zsh" or ".cmd" or ".bat" => SyntaxLanguage.Shell,
+            ".md" or ".markdown" or ".mdown" or ".mkd" => SyntaxLanguage.Markdown,
             _ => SyntaxLanguage.Plain
         };
     }
@@ -122,34 +129,87 @@ public static class SyntaxLexer
     /// <summary>Appends spans for one line and returns the packed state for the next line.</summary>
     public static int TokenizeLine(ReadOnlySpan<char> line, SyntaxLanguage language, int stateIn, List<SyntaxToken> tokens)
     {
-        var state = new LexState
+        if (language == SyntaxLanguage.Plain) return 0;
+        if (language == SyntaxLanguage.Markdown) return MarkdownLexer.TokenizeLine(line, stateIn, tokens);
+        if (line.IsEmpty) return stateIn;
+
+        if (language == SyntaxLanguage.Json)
         {
-            Mode = (Mode)(stateIn & 255),
-            RawQuoteCount = (stateIn >> 8) & 255,
-            TripleQuote = (char)(stateIn >> 16)
-        };
-        switch (language)
-        {
-            case SyntaxLanguage.Plain:
-                return 0;
-            case SyntaxLanguage.Xml:
-                LexXml(line, tokens, ref state);
-                break;
-            case SyntaxLanguage.Json:
-            case SyntaxLanguage.Yaml:
-                LexData(line, tokens, language);
-                return 0;
-            default:
-                LexCode(line, tokens, ref state, Grammar.For(language));
-                break;
+            LexJson(line, tokens, 0, int.MaxValue);
+            return 0;
         }
-        // Drop obsolete delimiter bits so equivalent states converge.
-        return state.Mode switch
+        if (language == SyntaxLanguage.Yaml)
         {
-            Mode.RawString => (int)state.Mode | (Math.Min(255, state.RawQuoteCount) << 8),
-            Mode.TripleString => (int)state.Mode | (state.TripleQuote << 16),
-            _ => (int)state.Mode
-        };
+            LexYaml(line, tokens, 0, int.MaxValue);
+            return 0;
+        }
+
+        var state = Unpack(stateIn);
+        if (language == SyntaxLanguage.Xml)
+        {
+            LexXml(line, tokens, ref state, 0, int.MaxValue);
+        }
+        else
+        {
+            LexCode(line, tokens, ref state, SyntaxGrammars.For(language), 0, int.MaxValue);
+        }
+        return Pack(state);
+    }
+
+    /// <summary>
+    /// Computes the packed end-of-line state without emitting any tokens.
+    /// Guaranteed to match the return value of <see cref="TokenizeLine"/>.
+    /// </summary>
+    public static int ScanLineState(ReadOnlySpan<char> line, SyntaxLanguage language, int stateIn)
+    {
+        if (language is SyntaxLanguage.Plain or SyntaxLanguage.Json or SyntaxLanguage.Yaml or SyntaxLanguage.Shell)
+            return 0;
+        if (language == SyntaxLanguage.Markdown)
+            return MarkdownLexer.ScanLineState(line, stateIn);
+        if (line.IsEmpty)
+            return stateIn;
+
+        var state = Unpack(stateIn);
+        if (language == SyntaxLanguage.Xml)
+        {
+            ScanXmlState(line, ref state);
+        }
+        else
+        {
+            ScanCodeState(line, ref state, SyntaxGrammars.For(language));
+        }
+        return Pack(state);
+    }
+
+    /// <summary>
+    /// Emits only tokens overlapping [<paramref name="clipStart"/>, <paramref name="clipEnd"/>)
+    /// and stops scanning once past <paramref name="clipEnd"/>. Used for horizontally windowed long lines.
+    /// </summary>
+    internal static void TokenizeWindow(
+        ReadOnlySpan<char> line, SyntaxLanguage language, int stateIn, List<SyntaxToken> tokens, int clipStart, int clipEnd)
+    {
+        if (language == SyntaxLanguage.Plain || line.IsEmpty || clipStart >= clipEnd) return;
+        if (language == SyntaxLanguage.Markdown)
+        {
+            MarkdownLexer.TokenizeLine(line, stateIn, tokens, clipStart, clipEnd);
+            return;
+        }
+        if (language == SyntaxLanguage.Json)
+        {
+            LexJson(line, tokens, clipStart, clipEnd);
+            return;
+        }
+        if (language == SyntaxLanguage.Yaml)
+        {
+            LexYaml(line, tokens, clipStart, clipEnd);
+            return;
+        }
+
+        var state = Unpack(stateIn);
+        if (language == SyntaxLanguage.Xml)
+            LexXml(line, tokens, ref state, clipStart, clipEnd);
+        else
+            LexCode(line, tokens, ref state, SyntaxGrammars.For(language), clipStart, clipEnd);
     }
 
     private enum Mode : byte
@@ -161,186 +221,503 @@ public static class SyntaxLexer
         TemplateString,
         TripleString,
         XmlComment,
-        XmlTag
+        XmlTag,
+        XmlCdata
     }
 
     private struct LexState
     {
         public Mode Mode;
-        public int RawQuoteCount;
+        public int Count; // RawQuoteCount (C# quotes / Rust hashes) or nested BlockComment depth (Rust)
         public char TripleQuote;
     }
 
-    // ---------- C-like / script languages ----------
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static LexState Unpack(int stateIn) => new()
+    {
+        Mode = (Mode)(stateIn & 255),
+        Count = (stateIn >> 8) & 255,
+        TripleQuote = (char)(stateIn >> 16)
+    };
 
-    private static void LexCode(ReadOnlySpan<char> s, List<SyntaxToken> tokens, ref LexState st, Grammar g)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int Pack(in LexState state) => state.Mode switch
+    {
+        Mode.RawString or Mode.BlockComment => (int)state.Mode | (Math.Min(255, state.Count) << 8),
+        Mode.TripleString => (int)state.Mode | (state.TripleQuote << 16),
+        _ => (int)state.Mode
+    };
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AddToken(List<SyntaxToken> tokens, int start, int length, TokenClass kind, int clipStart, int clipEnd)
+    {
+        if (start < clipEnd && start + length > clipStart)
+        {
+            tokens.Add(new SyntaxToken(start, length, kind));
+        }
+    }
+
+    // ---------- C-like / script languages: full tokenization ----------
+
+    private static void LexCode(
+        ReadOnlySpan<char> s, List<SyntaxToken> tokens, ref LexState st, Grammar g, int clipStart, int clipEnd)
     {
         var i = 0;
         var n = s.Length;
+        var lut = Ascii;
+        var dispatch = CodeDispatch;
+        var lang = g.Language;
 
-        // Continue a construct that spans lines.
-        i = ContinueMultiline(s, tokens, ref st, g, i);
+        if (st.Mode != Mode.Normal)
+        {
+            i = ContinueMultiline(s, tokens, ref st, g, i, 0, clipStart, clipEnd);
+            if (i >= clipEnd) return;
+        }
 
         if (st.Mode == Mode.Normal && g.HashPreprocessor)
         {
             var first = FirstNonSpace(s, i);
             if (first < n && s[first] == '#')
             {
-                tokens.Add(new SyntaxToken(first, n - first, TokenClass.Preprocessor));
+                AddToken(tokens, first, n - first, TokenClass.Preprocessor, clipStart, clipEnd);
                 return;
             }
+            i = first;
         }
 
-        while (i < n && st.Mode == Mode.Normal)
+        int limit = Math.Min(n, clipEnd);
+        while (i < limit && st.Mode == Mode.Normal)
         {
             var c = s[i];
+            byte action = c < 128 ? dispatch[c] : (char.IsLetter(c) ? ActIdent : char.IsWhiteSpace(c) ? ActSpace : ActSkip);
 
-            if (char.IsWhiteSpace(c))
+            if (action == ActSkip)
             {
                 i++;
                 continue;
             }
 
-            // Line comments
-            if (g.LineComment is { } lc && s[i..].StartsWith(lc, StringComparison.Ordinal))
+            if (action == ActSpace)
             {
-                tokens.Add(new SyntaxToken(i, n - i, TokenClass.Comment));
-                return;
-            }
-            if (g.HashComment && c == '#')
-            {
-                tokens.Add(new SyntaxToken(i, n - i, TokenClass.Comment));
-                return;
-            }
-            if (g.Language == SyntaxLanguage.Sql && c == '-' && i + 1 < n && s[i + 1] == '-')
-            {
-                tokens.Add(new SyntaxToken(i, n - i, TokenClass.Comment));
-                return;
-            }
-
-            // Block comments
-            if (g.BlockComments && c == '/' && i + 1 < n && s[i + 1] == '*')
-            {
-                st.Mode = Mode.BlockComment;
-                i = ContinueMultiline(s, tokens, ref st, g, i, startOffset: 2);
-                continue;
-            }
-            if (g.Language == SyntaxLanguage.PowerShell && c == '<' && i + 1 < n && s[i + 1] == '#')
-            {
-                st.Mode = Mode.BlockComment;
-                i = ContinueMultiline(s, tokens, ref st, g, i, startOffset: 2);
+                i++;
+                while (i < limit && s[i] == ' ') i++;
                 continue;
             }
 
-            // Strings
-            if (g.Language == SyntaxLanguage.CSharp && TryCSharpString(s, tokens, ref st, ref i))
+            if (action == ActIdent)
             {
-                continue;
-            }
-            if (g.Language == SyntaxLanguage.Python && (c == '"' || c == '\'') && i + 2 < n && s[i + 1] == c && s[i + 2] == c)
-            {
-                st.Mode = Mode.TripleString;
-                st.TripleQuote = c;
-                i = ContinueMultiline(s, tokens, ref st, g, i, startOffset: 3);
-                continue;
-            }
-            if ((g.Language is SyntaxLanguage.JavaScript && c == '`') || (g.Language is SyntaxLanguage.Go && c == '`'))
-            {
-                st.Mode = Mode.TemplateString;
-                i = ContinueMultiline(s, tokens, ref st, g, i, startOffset: 1);
-                continue;
-            }
-            if (c == '"' || (c == '\'' && g.SingleQuoteStrings))
-            {
-                var end = ScanQuoted(s, i + 1, c, g.BackslashEscapes);
-                tokens.Add(new SyntaxToken(i, end - i, TokenClass.String));
-                i = end;
-                continue;
-            }
-            if (c == '\'' && !g.SingleQuoteStrings)
-            {
-                // char literal or lifetime ('a in Rust): only color when it closes quickly.
-                var end = ScanQuoted(s, i + 1, '\'', true);
-                if (end - i <= 8 && end <= n && s[end - 1] == '\'')
+                // Language-specific prefixed strings that start with letters (Rust r"/r#"/br#", Python r"/f"/b"/u").
+                if (lang == SyntaxLanguage.Rust && (c == 'r' || c == 'b') &&
+                    TryRustRawString(s, tokens, ref st, ref i, clipStart, clipEnd))
                 {
-                    tokens.Add(new SyntaxToken(i, end - i, TokenClass.String));
-                    i = end;
+                    continue;
+                }
+                if (lang == SyntaxLanguage.Python && IsPythonStringPrefix(c) &&
+                    TryPythonPrefixedString(s, tokens, ref st, ref i, clipStart, clipEnd))
+                {
+                    continue;
+                }
+
+                int start = i;
+                i++;
+                if (!g.DashedIdentifiers)
+                {
+                    while (i < n)
+                    {
+                        char ch = s[i];
+                        if (ch < 128)
+                        {
+                            if ((lut[ch] & FlagIdentPart) == 0) break;
+                        }
+                        else if (!char.IsLetterOrDigit(ch))
+                        {
+                            break;
+                        }
+                        i++;
+                    }
+                }
+                else
+                {
+                    while (i < n)
+                    {
+                        char ch = s[i];
+                        if (IsIdentPart(ch))
+                        {
+                            i++;
+                        }
+                        else if (ch == '-' && i + 1 < n && IsAsciiOrUnicodeLetter(s[i + 1]))
+                        {
+                            i++;
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                if (i <= clipStart) continue;
+
+                var word = s[start..i];
+                if (g.TryClassifyKeyword(word, out var kwRole))
+                {
+                    AddToken(tokens, start, i - start, kwRole, clipStart, clipEnd);
+                }
+                else if (lang == SyntaxLanguage.PowerShell && word.Contains('-'))
+                {
+                    AddToken(tokens, start, i - start, TokenClass.Method, clipStart, clipEnd);
+                }
+                else if (g.IdentifierHeuristics)
+                {
+                    int next = FirstNonSpace(s, i);
+                    bool prevIsDot = start > 0 && s[start - 1] == '.';
+                    if (next < n && s[next] == '(')
+                    {
+                        AddToken(tokens, start, i - start, TokenClass.Method, clipStart, clipEnd);
+                    }
+                    else if (!prevIsDot && word.Length > 1 && IsUpperStartNotAllUpper(word))
+                    {
+                        AddToken(tokens, start, i - start, TokenClass.Type, clipStart, clipEnd);
+                    }
+                }
+                continue;
+            }
+
+            if (action == ActDigit)
+            {
+                int start = i;
+                i = ScanNumber(s, i, g.DigitSeparators);
+                AddToken(tokens, start, i - start, TokenClass.Number, clipStart, clipEnd);
+                continue;
+            }
+
+            // ActSpecial: '/', '#', '-', '<', '"', '\'', '`', '@', '$', '.'
+            switch (c)
+            {
+                case '/':
+                    if (i + 1 < n)
+                    {
+                        char next = s[i + 1];
+                        if (g.SlashLineComment && next == '/')
+                        {
+                            AddToken(tokens, i, n - i, TokenClass.Comment, clipStart, clipEnd);
+                            return;
+                        }
+                        if (g.BlockComments && next == '*')
+                        {
+                            st.Mode = Mode.BlockComment;
+                            st.Count = g.NestedBlockComments ? 1 : 0;
+                            i = ContinueMultiline(s, tokens, ref st, g, i, 2, clipStart, clipEnd);
+                            continue;
+                        }
+                    }
+                    i++;
+                    continue;
+
+                case '#':
+                    if (g.HashComment)
+                    {
+                        AddToken(tokens, i, n - i, TokenClass.Comment, clipStart, clipEnd);
+                        return;
+                    }
+                    i++;
+                    continue;
+
+                case '-':
+                    if (g.DoubleDashComment && i + 1 < n && s[i + 1] == '-')
+                    {
+                        AddToken(tokens, i, n - i, TokenClass.Comment, clipStart, clipEnd);
+                        return;
+                    }
+                    i++;
+                    continue;
+
+                case '<':
+                    if (lang == SyntaxLanguage.PowerShell && i + 1 < n && s[i + 1] == '#')
+                    {
+                        st.Mode = Mode.BlockComment;
+                        st.Count = 0;
+                        i = ContinueMultiline(s, tokens, ref st, g, i, 2, clipStart, clipEnd);
+                        continue;
+                    }
+                    i++;
+                    continue;
+
+                case '.':
+                    if (i + 1 < n && (uint)(s[i + 1] - '0') <= 9u && (i == 0 || !IsIdentPart(s[i - 1])))
+                    {
+                        int start = i;
+                        i = ScanNumber(s, i, g.DigitSeparators);
+                        AddToken(tokens, start, i - start, TokenClass.Number, clipStart, clipEnd);
+                        continue;
+                    }
+                    i++;
+                    continue;
+
+                case '`':
+                    if (g.BacktickTemplateStrings)
+                    {
+                        st.Mode = Mode.TemplateString;
+                        i = ContinueMultiline(s, tokens, ref st, g, i, 1, clipStart, clipEnd);
+                        continue;
+                    }
+                    i++;
+                    continue;
+
+                case '@':
+                    if (lang == SyntaxLanguage.CSharp)
+                    {
+                        if (TryCSharpString(s, tokens, ref st, ref i, clipStart, clipEnd)) continue;
+                        if (i + 1 < n && IsIdentStart(s[i + 1]))
+                        {
+                            int start = i;
+                            i += 2;
+                            while (i < n && IsIdentPart(s[i])) i++;
+                            if (i > clipStart && g.IdentifierHeuristics)
+                            {
+                                int next = FirstNonSpace(s, i);
+                                if (next < n && s[next] == '(')
+                                    AddToken(tokens, start, i - start, TokenClass.Method, clipStart, clipEnd);
+                            }
+                            continue;
+                        }
+                    }
+                    i++;
+                    continue;
+
+                case '$':
+                    if (lang == SyntaxLanguage.CSharp && TryCSharpString(s, tokens, ref st, ref i, clipStart, clipEnd))
+                    {
+                        continue;
+                    }
+                    if (g.DollarVariables && i + 1 < n && (IsIdentStart(s[i + 1]) || s[i + 1] == '{'))
+                    {
+                        int start = i;
+                        i++;
+                        if (s[i] == '{')
+                        {
+                            int rel = s[i..].IndexOf('}');
+                            i = rel < 0 ? n : i + rel + 1;
+                        }
+                        else
+                        {
+                            while (i < n && (IsIdentPart(s[i]) || s[i] == ':')) i++;
+                        }
+                        AddToken(tokens, start, i - start, TokenClass.Variable, clipStart, clipEnd);
+                        continue;
+                    }
+                    i++;
+                    continue;
+
+                case '"':
+                    if (lang == SyntaxLanguage.CSharp && TryCSharpString(s, tokens, ref st, ref i, clipStart, clipEnd))
+                    {
+                        continue;
+                    }
+                    if (lang == SyntaxLanguage.Python && i + 2 < n && s[i + 1] == '"' && s[i + 2] == '"')
+                    {
+                        st.Mode = Mode.TripleString;
+                        st.TripleQuote = '"';
+                        i = ContinueMultiline(s, tokens, ref st, g, i, 3, clipStart, clipEnd);
+                        continue;
+                    }
+                    {
+                        int end = lang == SyntaxLanguage.PowerShell
+                            ? ScanQuotedWithEscape(s, i + 1, '"', '`', stopAtEol: true)
+                            : ScanQuoted(s, i + 1, '"', g.BackslashEscapes, stopAtEol: true);
+                        AddToken(tokens, i, end - i, TokenClass.String, clipStart, clipEnd);
+                        i = end;
+                    }
+                    continue;
+
+                case '\'':
+                    if (lang == SyntaxLanguage.CSharp && TryCSharpString(s, tokens, ref st, ref i, clipStart, clipEnd))
+                    {
+                        continue;
+                    }
+                    if (lang == SyntaxLanguage.Python && i + 2 < n && s[i + 1] == '\'' && s[i + 2] == '\'')
+                    {
+                        st.Mode = Mode.TripleString;
+                        st.TripleQuote = '\'';
+                        i = ContinueMultiline(s, tokens, ref st, g, i, 3, clipStart, clipEnd);
+                        continue;
+                    }
+                    if (g.SingleQuoteStrings)
+                    {
+                        int end = g.DoubledSingleQuoteEscapes
+                            ? ScanDoubledQuote(s, i + 1, '\'')
+                            : ScanQuoted(s, i + 1, '\'', g.BackslashEscapes, stopAtEol: true);
+                        AddToken(tokens, i, end - i, TokenClass.String, clipStart, clipEnd);
+                        i = end;
+                        continue;
+                    }
+                    {
+                        int maxLen = lang == SyntaxLanguage.Rust ? 12 : 8;
+                        int endChar = ScanCharLiteral(s, i + 1, maxLen);
+                        if (endChar > 0)
+                        {
+                            AddToken(tokens, i, endChar - i, TokenClass.String, clipStart, clipEnd);
+                            i = endChar;
+                            continue;
+                        }
+                    }
+                    i++;
+                    continue;
+
+                default:
+                    i++;
+                    continue;
+            }
+        }
+    }
+
+    // ---------- C-like / script languages: SIMD state-only fast path ----------
+
+    private static void ScanCodeState(ReadOnlySpan<char> s, ref LexState st, Grammar g)
+    {
+        if (!g.HasCrossLineState)
+        {
+            st.Mode = Mode.Normal;
+            return;
+        }
+
+        int i = 0;
+        int n = s.Length;
+        var lang = g.Language;
+
+        if (st.Mode != Mode.Normal)
+        {
+            i = ContinueMultilineStateOnly(s, ref st, g, i, 0);
+        }
+
+        if (st.Mode == Mode.Normal && g.HashPreprocessor)
+        {
+            int first = FirstNonSpace(s, i);
+            if (first < n && s[first] == '#')
+            {
+                return;
+            }
+            i = first;
+        }
+
+        var triggers = g.StateTriggers!;
+        while (i < n && st.Mode == Mode.Normal)
+        {
+            int rel = s[i..].IndexOfAny(triggers);
+            if (rel < 0) return;
+            i += rel;
+            char c = s[i];
+
+            if (c == '/')
+            {
+                if (i + 1 < n)
+                {
+                    char next = s[i + 1];
+                    if (g.SlashLineComment && next == '/') return;
+                    if (g.BlockComments && next == '*')
+                    {
+                        st.Mode = Mode.BlockComment;
+                        st.Count = g.NestedBlockComments ? 1 : 0;
+                        i = ContinueMultilineStateOnly(s, ref st, g, i, 2);
+                        continue;
+                    }
+                }
+                i++;
+                continue;
+            }
+
+            if (c == '#' && g.HashComment) return;
+
+            if (c == '-' && g.DoubleDashComment)
+            {
+                if (i + 1 < n && s[i + 1] == '-') return;
+                i++;
+                continue;
+            }
+
+            if (c == '<' && lang == SyntaxLanguage.PowerShell)
+            {
+                if (i + 1 < n && s[i + 1] == '#')
+                {
+                    st.Mode = Mode.BlockComment;
+                    st.Count = 0;
+                    i = ContinueMultilineStateOnly(s, ref st, g, i, 2);
                     continue;
                 }
                 i++;
                 continue;
             }
 
-            // Numbers
-            if (char.IsDigit(c) || (c == '.' && i + 1 < n && char.IsDigit(s[i + 1]) && (i == 0 || !IsIdentPart(s[i - 1]))))
+            if (lang == SyntaxLanguage.CSharp && (c is '"' or '\'' or '@' or '$'))
             {
-                var start = i;
+                if (TryCSharpStringStateOnly(s, ref st, ref i)) continue;
                 i++;
-                while (i < n && (char.IsLetterOrDigit(s[i]) || s[i] == '.' || s[i] == '_'))
-                {
-                    if (s[i] == '.' && (i + 1 >= n || !char.IsDigit(s[i + 1])))
-                    {
-                        break;
-                    }
-                    i++;
-                }
-                tokens.Add(new SyntaxToken(start, i - start, TokenClass.Number));
                 continue;
             }
 
-            // Variables ($name) in shell languages
-            if (c == '$' && g.DollarVariables && i + 1 < n && (IsIdentStart(s[i + 1]) || s[i + 1] == '{'))
+            if (lang == SyntaxLanguage.Rust && c == '"')
             {
-                var start = i;
-                i++;
-                if (s[i] == '{')
+                // Detect Rust raw strings (r"...", r#"..."#, br#"..."#) by looking backward from '"',
+                // keeping 'r' out of StateTriggers so normal Rust code scans at full SIMD speed.
+                int p = i - 1;
+                int hashes = 0;
+                while (p >= 0 && s[p] == '#') { hashes++; p--; }
+                if (p >= 0 && s[p] == 'r' &&
+                    (p == 0 || !IsIdentPart(s[p - 1]) || (s[p - 1] == 'b' && (p == 1 || !IsIdentPart(s[p - 2])))))
                 {
-                    while (i < n && s[i] != '}') i++;
-                    if (i < n) i++;
+                    int close = FindRustRawClose(s, i + 1, hashes);
+                    if (close >= 0)
+                    {
+                        i = close;
+                    }
+                    else
+                    {
+                        st.Mode = Mode.RawString;
+                        st.Count = hashes;
+                        return;
+                    }
+                    continue;
+                }
+                i = ScanQuoted(s, i + 1, '"', g.BackslashEscapes, stopAtEol: true);
+                continue;
+            }
+
+            if (lang == SyntaxLanguage.Python && (c == '"' || c == '\'') && i + 2 < n && s[i + 1] == c && s[i + 2] == c)
+            {
+                st.Mode = Mode.TripleString;
+                st.TripleQuote = c;
+                i = ContinueMultilineStateOnly(s, ref st, g, i, 3);
+                continue;
+            }
+
+            if (c == '`' && g.BacktickTemplateStrings)
+            {
+                st.Mode = Mode.TemplateString;
+                i = ContinueMultilineStateOnly(s, ref st, g, i, 1);
+                continue;
+            }
+
+            if (c == '"')
+            {
+                i = lang == SyntaxLanguage.PowerShell
+                    ? ScanQuotedWithEscape(s, i + 1, '"', '`', stopAtEol: true)
+                    : ScanQuoted(s, i + 1, '"', g.BackslashEscapes, stopAtEol: true);
+                continue;
+            }
+
+            if (c == '\'')
+            {
+                if (g.SingleQuoteStrings)
+                {
+                    i = g.DoubledSingleQuoteEscapes
+                        ? ScanDoubledQuote(s, i + 1, '\'')
+                        : ScanQuoted(s, i + 1, '\'', g.BackslashEscapes, stopAtEol: true);
                 }
                 else
                 {
-                    while (i < n && (IsIdentPart(s[i]) || s[i] == ':')) i++;
-                }
-                tokens.Add(new SyntaxToken(start, i - start, TokenClass.Variable));
-                continue;
-            }
-
-            // Identifiers / keywords
-            if (IsIdentStart(c) || (c == '@' && g.Language == SyntaxLanguage.CSharp && i + 1 < n && IsIdentStart(s[i + 1])))
-            {
-                var start = i;
-                i++;
-                while (i < n && (IsIdentPart(s[i]) || (g.DashedIdentifiers && s[i] == '-' && i + 1 < n && char.IsLetter(s[i + 1]))))
-                {
-                    i++;
-                }
-
-                var word = s[start..i];
-                if (g.ControlKeywords.GetAlternateLookup<ReadOnlySpan<char>>().Contains(word))
-                {
-                    tokens.Add(new SyntaxToken(start, i - start, TokenClass.ControlKeyword));
-                }
-                else if (g.Keywords.GetAlternateLookup<ReadOnlySpan<char>>().Contains(word))
-                {
-                    tokens.Add(new SyntaxToken(start, i - start, TokenClass.Keyword));
-                }
-                else if (g.Language is SyntaxLanguage.PowerShell && word.Contains('-'))
-                {
-                    tokens.Add(new SyntaxToken(start, i - start, TokenClass.Method));
-                }
-                else if (g.IdentifierHeuristics)
-                {
-                    var next = FirstNonSpace(s, i);
-                    var prevIsDot = start > 0 && s[start - 1] == '.';
-                    if (next < n && s[next] == '(')
-                    {
-                        tokens.Add(new SyntaxToken(start, i - start, TokenClass.Method));
-                    }
-                    else if (!prevIsDot && char.IsUpper(word[0]) && word.Length > 1 && !IsAllUpper(word))
-                    {
-                        tokens.Add(new SyntaxToken(start, i - start, TokenClass.Type));
-                    }
+                    int maxLen = lang == SyntaxLanguage.Rust ? 12 : 8;
+                    int endChar = ScanCharLiteral(s, i + 1, maxLen);
+                    i = endChar > 0 ? endChar : i + 1;
                 }
                 continue;
             }
@@ -349,125 +726,327 @@ public static class SyntaxLexer
         }
     }
 
-    /// <summary>Handles C# regular, verbatim (@"), interpolated ($"), and raw (""") strings and char literals.</summary>
-    private static bool TryCSharpString(ReadOnlySpan<char> s, List<SyntaxToken> tokens, ref LexState st, ref int i)
+    // ---------- Language-specific string scanners ----------
+
+    /// <summary>Handles C# regular, verbatim (@"), interpolated ($"), and raw (""" / $$""") strings and char literals.</summary>
+    private static bool TryCSharpString(
+        ReadOnlySpan<char> s, List<SyntaxToken> tokens, ref LexState st, ref int i, int clipStart, int clipEnd)
     {
         var n = s.Length;
         var j = i;
         var verbatim = false;
-        while (j < n && j - i < 3 && (s[j] == '$' || s[j] == '@'))
+        int dollars = 0;
+
+        while (j < n)
         {
-            if (s[j] == '@') verbatim = true;
-            j++;
+            char ch = s[j];
+            if (ch == '$') { dollars++; j++; }
+            else if (ch == '@' && !verbatim && dollars <= 1) { verbatim = true; j++; }
+            else break;
         }
 
         if (j >= n || s[j] != '"')
         {
             if (j == i && s[i] == '\'')
             {
-                var end = ScanQuoted(s, i + 1, '\'', true);
-                tokens.Add(new SyntaxToken(i, end - i, TokenClass.String));
+                int end = ScanQuoted(s, i + 1, '\'', true, stopAtEol: true);
+                AddToken(tokens, i, end - i, TokenClass.String, clipStart, clipEnd);
                 i = end;
                 return true;
             }
             return false;
         }
 
-        // Raw string literal: three or more quotes.
-        var q = 0;
+        // Multiple '$' prefixes are only valid for raw strings ("""...).
+        int q = 0;
         while (j + q < n && s[j + q] == '"') q++;
-        if (q >= 3)
+        if (q >= 3 && !verbatim)
         {
             st.Mode = Mode.RawString;
-            st.RawQuoteCount = q;
-            var bodyStart = j + q;
-            var close = FindRawClose(s, bodyStart, q);
+            st.Count = q;
+            int close = FindRawClose(s, j + q, q);
             if (close >= 0)
             {
                 st.Mode = Mode.Normal;
-                tokens.Add(new SyntaxToken(i, close - i, TokenClass.String));
+                AddToken(tokens, i, close - i, TokenClass.String, clipStart, clipEnd);
                 i = close;
             }
             else
             {
-                tokens.Add(new SyntaxToken(i, n - i, TokenClass.String));
+                AddToken(tokens, i, n - i, TokenClass.String, clipStart, clipEnd);
                 i = n;
             }
             return true;
         }
 
+        if (dollars > 1) return false;
+
         if (verbatim)
         {
-            var end = ScanVerbatim(s, j + 1);
+            int end = ScanVerbatim(s, j + 1);
             if (end < 0)
             {
                 st.Mode = Mode.VerbatimString;
-                tokens.Add(new SyntaxToken(i, n - i, TokenClass.String));
+                AddToken(tokens, i, n - i, TokenClass.String, clipStart, clipEnd);
                 i = n;
             }
             else
             {
-                tokens.Add(new SyntaxToken(i, end - i, TokenClass.String));
+                AddToken(tokens, i, end - i, TokenClass.String, clipStart, clipEnd);
                 i = end;
             }
             return true;
         }
 
-        var stop = ScanQuoted(s, j + 1, '"', true);
-        tokens.Add(new SyntaxToken(i, stop - i, TokenClass.String));
+        int stop = ScanQuoted(s, j + 1, '"', true, stopAtEol: true);
+        AddToken(tokens, i, stop - i, TokenClass.String, clipStart, clipEnd);
         i = stop;
         return true;
     }
 
-    private static int ContinueMultiline(ReadOnlySpan<char> s, List<SyntaxToken> tokens, ref LexState st, Grammar g, int start, int startOffset = 0)
+    private static bool TryCSharpStringStateOnly(ReadOnlySpan<char> s, ref LexState st, ref int i)
+    {
+        var n = s.Length;
+        var j = i;
+        var verbatim = false;
+        int dollars = 0;
+
+        while (j < n)
+        {
+            char ch = s[j];
+            if (ch == '$') { dollars++; j++; }
+            else if (ch == '@' && !verbatim && dollars <= 1) { verbatim = true; j++; }
+            else break;
+        }
+
+        if (j >= n || s[j] != '"')
+        {
+            if (j == i && s[i] == '\'')
+            {
+                i = ScanQuoted(s, i + 1, '\'', true, stopAtEol: true);
+                return true;
+            }
+            return false;
+        }
+
+        int q = 0;
+        while (j + q < n && s[j + q] == '"') q++;
+        if (q >= 3 && !verbatim)
+        {
+            st.Mode = Mode.RawString;
+            st.Count = q;
+            int close = FindRawClose(s, j + q, q);
+            if (close >= 0)
+            {
+                st.Mode = Mode.Normal;
+                i = close;
+            }
+            else
+            {
+                i = n;
+            }
+            return true;
+        }
+
+        if (dollars > 1) return false;
+
+        if (verbatim)
+        {
+            int end = ScanVerbatim(s, j + 1);
+            if (end < 0)
+            {
+                st.Mode = Mode.VerbatimString;
+                i = n;
+            }
+            else
+            {
+                i = end;
+            }
+            return true;
+        }
+
+        i = ScanQuoted(s, j + 1, '"', true, stopAtEol: true);
+        return true;
+    }
+
+    private static bool TryRustRawString(
+        ReadOnlySpan<char> s, List<SyntaxToken> tokens, ref LexState st, ref int i, int clipStart, int clipEnd)
+    {
+        int start = i;
+        int rPos = s[i] == 'r' ? i : (i + 1 < s.Length && s[i + 1] == 'r' ? i + 1 : -1);
+        if (rPos < 0) return false;
+        return TryRustRawStringFromR(s, tokens, ref st, ref i, rPos, clipStart, clipEnd, start);
+    }
+
+    private static bool TryRustRawStringFromR(
+        ReadOnlySpan<char> s, List<SyntaxToken>? tokens, ref LexState st, ref int i, int rPos,
+        int clipStart, int clipEnd, int tokenStart = -1)
+    {
+        int n = s.Length;
+        int j = rPos + 1;
+        int hashes = 0;
+        while (j < n && s[j] == '#') { hashes++; j++; }
+        if (j >= n || s[j] != '"') return false;
+
+        int start = tokenStart >= 0 ? tokenStart : rPos;
+        int close = FindRustRawClose(s, j + 1, hashes);
+        if (close >= 0)
+        {
+            if (tokens is not null)
+                AddToken(tokens, start, close - start, TokenClass.String, clipStart, clipEnd);
+            i = close;
+        }
+        else
+        {
+            st.Mode = Mode.RawString;
+            st.Count = hashes;
+            if (tokens is not null)
+                AddToken(tokens, start, n - start, TokenClass.String, clipStart, clipEnd);
+            i = n;
+        }
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsPythonStringPrefix(char c) => c is 'r' or 'R' or 'f' or 'F' or 'b' or 'B' or 'u' or 'U';
+
+    private static bool TryPythonPrefixedString(
+        ReadOnlySpan<char> s, List<SyntaxToken> tokens, ref LexState st, ref int i, int clipStart, int clipEnd)
+    {
+        int n = s.Length;
+        int j = i + 1;
+        if (j < n && IsPythonStringPrefix(s[j])) j++;
+        if (j >= n || (s[j] != '"' && s[j] != '\'')) return false;
+
+        char q = s[j];
+        if (j + 2 < n && s[j + 1] == q && s[j + 2] == q)
+        {
+            st.Mode = Mode.TripleString;
+            st.TripleQuote = q;
+            i = ContinueMultiline(s, tokens, ref st, SyntaxGrammars.For(SyntaxLanguage.Python), i, j - i + 3, clipStart, clipEnd);
+            return true;
+        }
+
+        int end = ScanQuoted(s, j + 1, q, backslashEscapes: true, stopAtEol: true);
+        AddToken(tokens, i, end - i, TokenClass.String, clipStart, clipEnd);
+        i = end;
+        return true;
+    }
+
+    private static int ContinueMultiline(
+        ReadOnlySpan<char> s, List<SyntaxToken> tokens, ref LexState st, Grammar g,
+        int start, int startOffset, int clipStart, int clipEnd)
     {
         var n = s.Length;
         var from = Math.Min(n, start + startOffset);
-        int end;
+        TokenClass kind = st.Mode == Mode.BlockComment ? TokenClass.Comment : TokenClass.String;
+        int end = ContinueMultilineStateOnly(s, ref st, g, start, startOffset);
+        AddToken(tokens, start, end - start, kind, clipStart, clipEnd);
+        return end;
+    }
+
+    private static int ContinueMultilineStateOnly(
+        ReadOnlySpan<char> s, ref LexState st, Grammar g, int start, int startOffset)
+    {
+        var n = s.Length;
+        var from = Math.Min(n, start + startOffset);
         switch (st.Mode)
         {
             case Mode.BlockComment:
                 {
-                    var closer = g.Language == SyntaxLanguage.PowerShell ? "#>" : "*/";
-                    var idx = Find(s, from, closer);
-                    end = idx < 0 ? n : idx + 2;
-                    tokens.Add(new SyntaxToken(start, end - start, TokenClass.Comment));
-                    if (idx >= 0) st.Mode = Mode.Normal;
-                    return end;
+                    if (g.NestedBlockComments)
+                    {
+                        int depth = Math.Max(1, st.Count);
+                        int pos = from;
+                        while (pos < n)
+                        {
+                            int rel = s[pos..].IndexOfAny('/', '*');
+                            if (rel < 0)
+                            {
+                                st.Count = depth;
+                                return n;
+                            }
+                            pos += rel;
+                            if (pos + 1 < n)
+                            {
+                                if (s[pos] == '/' && s[pos + 1] == '*')
+                                {
+                                    depth++;
+                                    pos += 2;
+                                    continue;
+                                }
+                                if (s[pos] == '*' && s[pos + 1] == '/')
+                                {
+                                    depth--;
+                                    pos += 2;
+                                    if (depth == 0)
+                                    {
+                                        st.Mode = Mode.Normal;
+                                        st.Count = 0;
+                                        return pos;
+                                    }
+                                    continue;
+                                }
+                            }
+                            pos++;
+                        }
+                        st.Count = depth;
+                        return n;
+                    }
+
+                    ReadOnlySpan<char> closer = g.Language == SyntaxLanguage.PowerShell ? "#>" : "*/";
+                    int idx = Find(s, from, closer);
+                    if (idx >= 0)
+                    {
+                        st.Mode = Mode.Normal;
+                        st.Count = 0;
+                        return idx + 2;
+                    }
+                    return n;
                 }
             case Mode.VerbatimString:
                 {
-                    var close = ScanVerbatim(s, from);
-                    end = close < 0 ? n : close;
-                    tokens.Add(new SyntaxToken(start, end - start, TokenClass.String));
-                    if (close >= 0) st.Mode = Mode.Normal;
-                    return end;
+                    int close = ScanVerbatim(s, from);
+                    if (close >= 0)
+                    {
+                        st.Mode = Mode.Normal;
+                        return close;
+                    }
+                    return n;
                 }
             case Mode.RawString:
                 {
-                    var close = FindRawClose(s, from, st.RawQuoteCount);
-                    end = close < 0 ? n : close;
-                    tokens.Add(new SyntaxToken(start, end - start, TokenClass.String));
-                    if (close >= 0) st.Mode = Mode.Normal;
-                    return end;
+                    int close = g.Language == SyntaxLanguage.Rust
+                        ? FindRustRawClose(s, from, st.Count)
+                        : FindRawClose(s, from, st.Count);
+                    if (close >= 0)
+                    {
+                        st.Mode = Mode.Normal;
+                        st.Count = 0;
+                        return close;
+                    }
+                    return n;
                 }
             case Mode.TemplateString:
                 {
-                    var close = ScanQuoted(s, from, '`', g.Language != SyntaxLanguage.Go, stopAtEol: false);
-                    var closed = close <= n && close > from && s[close - 1] == '`' && (close - 1 >= from);
-                    end = closed ? close : n;
-                    tokens.Add(new SyntaxToken(start, end - start, TokenClass.String));
-                    if (closed) st.Mode = Mode.Normal;
-                    return end;
+                    int close = ScanQuoted(s, from, '`', g.BacktickEscapesInTemplate, stopAtEol: false);
+                    if (close > 0)
+                    {
+                        st.Mode = Mode.Normal;
+                        return close;
+                    }
+                    return n;
                 }
             case Mode.TripleString:
                 {
-                    var closer = st.TripleQuote == '"' ? "\"\"\"" : "'''";
-                    var idx = Find(s, from, closer);
-                    end = idx < 0 ? n : idx + 3;
-                    tokens.Add(new SyntaxToken(start, end - start, TokenClass.String));
-                    if (idx >= 0) st.Mode = Mode.Normal;
-                    return end;
+                    int close = FindTripleClose(s, from, st.TripleQuote);
+                    if (close >= 0)
+                    {
+                        st.Mode = Mode.Normal;
+                        st.TripleQuote = '\0';
+                        return close;
+                    }
+                    return n;
                 }
             default:
                 return start;
@@ -476,17 +1055,28 @@ public static class SyntaxLexer
 
     // ---------- XML / HTML ----------
 
-    private static void LexXml(ReadOnlySpan<char> s, List<SyntaxToken> tokens, ref LexState st)
+    private static void LexXml(
+        ReadOnlySpan<char> s, List<SyntaxToken> tokens, ref LexState st, int clipStart, int clipEnd)
     {
         var n = s.Length;
         var i = 0;
-        while (i < n)
+        while (i < n && i < clipEnd)
         {
             if (st.Mode == Mode.XmlComment)
             {
-                var idx = Find(s, i, "-->");
-                var end = idx < 0 ? n : idx + 3;
-                tokens.Add(new SyntaxToken(i, end - i, TokenClass.Comment));
+                int idx = Find(s, i, "-->");
+                int end = idx < 0 ? n : idx + 3;
+                AddToken(tokens, i, end - i, TokenClass.Comment, clipStart, clipEnd);
+                if (idx >= 0) st.Mode = Mode.Normal;
+                i = end;
+                continue;
+            }
+
+            if (st.Mode == Mode.XmlCdata)
+            {
+                int idx = Find(s, i, "]]>");
+                int end = idx < 0 ? n : idx + 3;
+                AddToken(tokens, i, end - i, TokenClass.String, clipStart, clipEnd);
                 if (idx >= 0) st.Mode = Mode.Normal;
                 i = end;
                 continue;
@@ -494,133 +1084,289 @@ public static class SyntaxLexer
 
             if (st.Mode == Mode.XmlTag)
             {
-                var c = s[i];
-                if (char.IsWhiteSpace(c)) { i++; continue; }
-                if (c == '>' || (c == '/' && i + 1 < n && s[i + 1] == '>') || (c == '?' && i + 1 < n && s[i + 1] == '>'))
+                while (i < n && s[i] <= ' ') i++;
+                if (i >= n || i >= clipEnd) return;
+
+                char c = s[i];
+                if (c == '>' || ((c == '/' || c == '?') && i + 1 < n && s[i + 1] == '>'))
                 {
-                    var len = c == '>' ? 1 : 2;
-                    tokens.Add(new SyntaxToken(i, len, TokenClass.Tag));
+                    int len = c == '>' ? 1 : 2;
+                    AddToken(tokens, i, len, TokenClass.Tag, clipStart, clipEnd);
                     i += len;
                     st.Mode = Mode.Normal;
                     continue;
                 }
                 if (c == '"' || c == '\'')
                 {
-                    var end = Find(s, i + 1, c);
+                    int end = Find(s, i + 1, c);
                     end = end < 0 ? n : end + 1;
-                    tokens.Add(new SyntaxToken(i, end - i, TokenClass.String));
+                    AddToken(tokens, i, end - i, TokenClass.String, clipStart, clipEnd);
                     i = end;
                     continue;
                 }
                 if (IsXmlNameChar(c))
                 {
-                    var start = i;
+                    int start = i;
+                    i++;
                     while (i < n && IsXmlNameChar(s[i])) i++;
-                    tokens.Add(new SyntaxToken(start, i - start, TokenClass.Attribute));
+                    AddToken(tokens, start, i - start, TokenClass.Attribute, clipStart, clipEnd);
                     continue;
                 }
                 i++;
                 continue;
             }
 
-            // Normal text
-            var lt = Find(s, i, '<');
-            if (lt < 0)
-            {
-                return;
-            }
+            // Normal text: SIMD jump straight to '<'
+            int lt = Find(s, i, '<');
+            if (lt < 0 || lt >= clipEnd) return;
             i = lt;
+
             if (s[i..].StartsWith("<!--", StringComparison.Ordinal))
             {
-                var idx = Find(s, i + 4, "-->");
-                var end = idx < 0 ? n : idx + 3;
-                tokens.Add(new SyntaxToken(i, end - i, TokenClass.Comment));
+                int idx = Find(s, i + 4, "-->");
+                int end = idx < 0 ? n : idx + 3;
+                AddToken(tokens, i, end - i, TokenClass.Comment, clipStart, clipEnd);
                 if (idx < 0) st.Mode = Mode.XmlComment;
                 i = end;
                 continue;
             }
             if (s[i..].StartsWith("<![CDATA[", StringComparison.Ordinal))
             {
-                var idx = Find(s, i, "]]>");
-                var end = idx < 0 ? n : idx + 3;
-                tokens.Add(new SyntaxToken(i, end - i, TokenClass.String));
+                int idx = Find(s, i + 9, "]]>");
+                int end = idx < 0 ? n : idx + 3;
+                AddToken(tokens, i, end - i, TokenClass.String, clipStart, clipEnd);
+                if (idx < 0) st.Mode = Mode.XmlCdata;
                 i = end;
                 continue;
             }
 
-            var tagStart = i;
+            int tagStart = i;
             i++;
             if (i < n && (s[i] == '/' || s[i] == '?' || s[i] == '!')) i++;
-            var nameStart = i;
+            int nameStart = i;
             while (i < n && IsXmlNameChar(s[i])) i++;
-            if (i == nameStart)
-            {
-                continue; // a bare '<' in text
-            }
-            tokens.Add(new SyntaxToken(tagStart, i - tagStart, s[tagStart + 1] == '?' ? TokenClass.Preprocessor : TokenClass.Tag));
+            if (i == nameStart) continue;
+
+            var tagKind = s[tagStart + 1] is '?' or '!' ? TokenClass.Preprocessor : TokenClass.Tag;
+            AddToken(tokens, tagStart, i - tagStart, tagKind, clipStart, clipEnd);
             st.Mode = Mode.XmlTag;
         }
     }
 
-    private static bool IsXmlNameChar(char c) => char.IsLetterOrDigit(c) || c is ':' or '-' or '_' or '.' or '@';
+    private static void ScanXmlState(ReadOnlySpan<char> s, ref LexState st)
+    {
+        int n = s.Length;
+        int i = 0;
+        while (i < n)
+        {
+            if (st.Mode == Mode.XmlComment)
+            {
+                int idx = Find(s, i, "-->");
+                if (idx < 0) return;
+                st.Mode = Mode.Normal;
+                i = idx + 3;
+                continue;
+            }
+
+            if (st.Mode == Mode.XmlCdata)
+            {
+                int idx = Find(s, i, "]]>");
+                if (idx < 0) return;
+                st.Mode = Mode.Normal;
+                i = idx + 3;
+                continue;
+            }
+
+            if (st.Mode == Mode.XmlTag)
+            {
+                int rel = s[i..].IndexOfAny(XmlTagStateTriggers);
+                if (rel < 0) return;
+                i += rel;
+                char c = s[i];
+                if (c == '>')
+                {
+                    st.Mode = Mode.Normal;
+                    i++;
+                }
+                else
+                {
+                    int end = Find(s, i + 1, c);
+                    if (end < 0) return;
+                    i = end + 1;
+                }
+                continue;
+            }
+
+            int lt = Find(s, i, '<');
+            if (lt < 0) return;
+            i = lt;
+
+            if (s[i..].StartsWith("<!--", StringComparison.Ordinal))
+            {
+                int idx = Find(s, i + 4, "-->");
+                if (idx < 0)
+                {
+                    st.Mode = Mode.XmlComment;
+                    return;
+                }
+                i = idx + 3;
+                continue;
+            }
+            if (s[i..].StartsWith("<![CDATA[", StringComparison.Ordinal))
+            {
+                int idx = Find(s, i + 9, "]]>");
+                if (idx < 0)
+                {
+                    st.Mode = Mode.XmlCdata;
+                    return;
+                }
+                i = idx + 3;
+                continue;
+            }
+
+            i++;
+            if (i < n && (s[i] == '/' || s[i] == '?' || s[i] == '!')) i++;
+            int nameStart = i;
+            while (i < n && IsXmlNameChar(s[i])) i++;
+            if (i == nameStart) continue;
+
+            st.Mode = Mode.XmlTag;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsXmlNameChar(char c) =>
+        c < 128 ? (Ascii[c] & FlagXmlName) != 0 : char.IsLetterOrDigit(c);
 
     // ---------- JSON / YAML ----------
 
-    private static void LexData(ReadOnlySpan<char> s, List<SyntaxToken> tokens, SyntaxLanguage lang)
+    private static void LexJson(ReadOnlySpan<char> s, List<SyntaxToken> tokens, int clipStart, int clipEnd)
     {
-        var n = s.Length;
-        var i = 0;
+        int n = s.Length;
+        int limit = Math.Min(n, clipEnd);
+        int i = 0;
 
-        if (lang == SyntaxLanguage.Yaml)
+        while (i < limit)
         {
-            var first = FirstNonSpace(s, 0);
-            if (first < n && s[first] == '#')
+            char c = s[i];
+            if (c == '"')
             {
-                tokens.Add(new SyntaxToken(first, n - first, TokenClass.Comment));
-                return;
-            }
-            // key: value
-            var k = first < n && s[first] == '-' ? FirstNonSpace(s, first + 1) : first;
-            var colon = k < n ? Find(s, k, ':') : -1;
-            if (k < n && colon > k && (colon + 1 == n || s[colon + 1] == ' ') && s[k] != '"' && s[k] != '\'')
-            {
-                tokens.Add(new SyntaxToken(k, colon - k, TokenClass.Attribute));
-                i = colon + 1;
-            }
-        }
-
-        while (i < n)
-        {
-            var c = s[i];
-            if (c == '"' || (c == '\'' && lang == SyntaxLanguage.Yaml))
-            {
-                var end = ScanQuoted(s, i + 1, c, c == '"');
-                var next = FirstNonSpace(s, end);
-                var isKey = lang == SyntaxLanguage.Json && next < n && s[next] == ':';
-                tokens.Add(new SyntaxToken(i, end - i, isKey ? TokenClass.Attribute : TokenClass.String));
+                int end = ScanQuoted(s, i + 1, '"', backslashEscapes: true, stopAtEol: true);
+                if (end > clipStart)
+                {
+                    int next = end;
+                    while (next < n && (s[next] == ' ' || s[next] == '\t')) next++;
+                    bool isKey = next < n && s[next] == ':';
+                    AddToken(tokens, i, end - i, isKey ? TokenClass.Attribute : TokenClass.String, clipStart, clipEnd);
+                }
                 i = end;
                 continue;
             }
-            if (lang == SyntaxLanguage.Yaml && c == '#' && i > 0 && s[i - 1] == ' ')
+
+            if ((uint)(c - '0') <= 9u || (c == '-' && i + 1 < n && (uint)(s[i + 1] - '0') <= 9u))
             {
-                tokens.Add(new SyntaxToken(i, n - i, TokenClass.Comment));
-                return;
-            }
-            if (char.IsDigit(c) || (c == '-' && i + 1 < n && char.IsDigit(s[i + 1])))
-            {
-                var start = i++;
-                while (i < n && (char.IsLetterOrDigit(s[i]) || s[i] is '.' or '+' or '-')) i++;
-                tokens.Add(new SyntaxToken(start, i - start, TokenClass.Number));
+                int start = i++;
+                while (i < n)
+                {
+                    char ch = s[i];
+                    if ((uint)(ch - '0') <= 9u || ch is '.' or 'e' or 'E' or '+' or '-') i++;
+                    else break;
+                }
+                AddToken(tokens, start, i - start, TokenClass.Number, clipStart, clipEnd);
                 continue;
             }
-            if (char.IsLetter(c))
+
+            if (c == 't' && i + 4 <= n && s[i + 1] == 'r' && s[i + 2] == 'u' && s[i + 3] == 'e' &&
+                (i == 0 || !IsIdentPart(s[i - 1])) && (i + 4 == n || !IsIdentPart(s[i + 4])))
             {
-                var start = i;
-                while (i < n && char.IsLetter(s[i])) i++;
+                AddToken(tokens, i, 4, TokenClass.Keyword, clipStart, clipEnd);
+                i += 4;
+                continue;
+            }
+            if (c == 'f' && i + 5 <= n && s[i + 1] == 'a' && s[i + 2] == 'l' && s[i + 3] == 's' && s[i + 4] == 'e' &&
+                (i == 0 || !IsIdentPart(s[i - 1])) && (i + 5 == n || !IsIdentPart(s[i + 5])))
+            {
+                AddToken(tokens, i, 5, TokenClass.Keyword, clipStart, clipEnd);
+                i += 5;
+                continue;
+            }
+            if (c == 'n' && i + 4 <= n && s[i + 1] == 'u' && s[i + 2] == 'l' && s[i + 3] == 'l' &&
+                (i == 0 || !IsIdentPart(s[i - 1])) && (i + 4 == n || !IsIdentPart(s[i + 4])))
+            {
+                AddToken(tokens, i, 4, TokenClass.Keyword, clipStart, clipEnd);
+                i += 4;
+                continue;
+            }
+
+            i++;
+        }
+    }
+
+    private static void LexYaml(ReadOnlySpan<char> s, List<SyntaxToken> tokens, int clipStart, int clipEnd)
+    {
+        int n = s.Length;
+        int i = 0;
+
+        int first = FirstNonSpace(s, 0);
+        if (first >= n) return;
+        if (s[first] == '#')
+        {
+            AddToken(tokens, first, n - first, TokenClass.Comment, clipStart, clipEnd);
+            return;
+        }
+
+        // key: value
+        int k = s[first] == '-' ? FirstNonSpace(s, first + 1) : first;
+        int colon = k < n ? Find(s, k, ':') : -1;
+        if (k < n && colon > k && (colon + 1 == n || s[colon + 1] == ' ') && s[k] != '"' && s[k] != '\'')
+        {
+            AddToken(tokens, k, colon - k, TokenClass.Attribute, clipStart, clipEnd);
+            i = colon + 1;
+        }
+
+        while (i < n && i < clipEnd)
+        {
+            char c = s[i];
+            if (c == ' ' || c == '\t')
+            {
+                i++;
+                continue;
+            }
+            if (c == '"' || c == '\'')
+            {
+                int end = c == '"'
+                    ? ScanQuoted(s, i + 1, '"', backslashEscapes: true, stopAtEol: true)
+                    : ScanDoubledQuote(s, i + 1, '\'');
+                AddToken(tokens, i, end - i, TokenClass.String, clipStart, clipEnd);
+                i = end;
+                continue;
+            }
+            if (c == '#' && i > 0 && (s[i - 1] == ' ' || s[i - 1] == '\t'))
+            {
+                AddToken(tokens, i, n - i, TokenClass.Comment, clipStart, clipEnd);
+                return;
+            }
+            if ((uint)(c - '0') <= 9u || (c == '-' && i + 1 < n && (uint)(s[i + 1] - '0') <= 9u))
+            {
+                int start = i++;
+                while (i < n && (IsIdentPart(s[i]) || s[i] is '.' or '+' or '-')) i++;
+                AddToken(tokens, start, i - start, TokenClass.Number, clipStart, clipEnd);
+                continue;
+            }
+            if (c == '~' && (i + 1 == n || IsSpace(s[i + 1])))
+            {
+                AddToken(tokens, i, 1, TokenClass.Keyword, clipStart, clipEnd);
+                i++;
+                continue;
+            }
+            if (IsAsciiOrUnicodeLetter(c))
+            {
+                int start = i++;
+                while (i < n && IsAsciiOrUnicodeLetter(s[i])) i++;
                 var w = s[start..i];
-                if (w is "true" or "false" or "null" or "True" or "False" or "yes" or "no" or "~")
+                if (w is "true" or "false" or "null" or "True" or "False" or "yes" or "no")
                 {
-                    tokens.Add(new SyntaxToken(start, i - start, TokenClass.Keyword));
+                    AddToken(tokens, start, i - start, TokenClass.Keyword, clipStart, clipEnd);
                 }
                 continue;
             }
@@ -628,217 +1374,275 @@ public static class SyntaxLexer
         }
     }
 
-    // ---------- helpers ----------
+    // ---------- SIMD-accelerated primitive helpers ----------
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int Find(ReadOnlySpan<char> s, int from, ReadOnlySpan<char> value)
     {
         int at = s[from..].IndexOf(value);
         return at < 0 ? -1 : from + at;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int Find(ReadOnlySpan<char> s, int from, char value)
     {
         int at = s[from..].IndexOf(value);
         return at < 0 ? -1 : from + at;
     }
 
-    private static int ScanQuoted(ReadOnlySpan<char> s, int from, char quote, bool backslashEscapes, bool stopAtEol = true)
+    private static int ScanQuoted(ReadOnlySpan<char> s, int from, char quote, bool backslashEscapes, bool stopAtEol)
     {
-        var i = from;
+        if (!backslashEscapes)
+        {
+            int idx = s[from..].IndexOf(quote);
+            return idx >= 0 ? from + idx + 1 : (stopAtEol ? s.Length : -1);
+        }
+
+        int i = from;
         while (i < s.Length)
         {
-            var c = s[i];
-            if (backslashEscapes && c == '\\')
+            int rel = s[i..].IndexOfAny(quote, '\\');
+            if (rel < 0) return stopAtEol ? s.Length : -1;
+            i += rel;
+            if (s[i] == '\\')
             {
                 i += 2;
                 continue;
             }
-            i++;
-            if (c == quote)
-            {
-                return i;
-            }
+            return i + 1;
         }
         return stopAtEol ? s.Length : -1;
     }
 
-    /// <summary>Returns index after the closing quote of a verbatim string body, or -1 if unclosed.</summary>
-    private static int ScanVerbatim(ReadOnlySpan<char> s, int from)
+    private static int ScanQuotedWithEscape(ReadOnlySpan<char> s, int from, char quote, char escape, bool stopAtEol)
     {
-        var i = from;
+        int i = from;
         while (i < s.Length)
         {
-            if (s[i] == '"')
+            int rel = s[i..].IndexOfAny(quote, escape);
+            if (rel < 0) return stopAtEol ? s.Length : -1;
+            i += rel;
+            if (s[i] == escape)
             {
-                if (i + 1 < s.Length && s[i + 1] == '"')
-                {
-                    i += 2;
-                    continue;
-                }
-                return i + 1;
+                i += 2;
+                continue;
             }
-            i++;
+            return i + 1;
+        }
+        return stopAtEol ? s.Length : -1;
+    }
+
+    /// <summary>Scans a single-line string where doubled quotes ('') escape a literal quote.</summary>
+    private static int ScanDoubledQuote(ReadOnlySpan<char> s, int from, char quote)
+    {
+        int i = from;
+        while (i < s.Length)
+        {
+            int rel = s[i..].IndexOf(quote);
+            if (rel < 0) return s.Length;
+            i += rel;
+            if (i + 1 < s.Length && s[i + 1] == quote)
+            {
+                i += 2;
+                continue;
+            }
+            return i + 1;
+        }
+        return s.Length;
+    }
+
+    /// <summary>Returns index after the closing quote of a C# verbatim string body, or -1 if unclosed.</summary>
+    private static int ScanVerbatim(ReadOnlySpan<char> s, int from)
+    {
+        int i = from;
+        while (i < s.Length)
+        {
+            int rel = s[i..].IndexOf('"');
+            if (rel < 0) return -1;
+            i += rel;
+            if (i + 1 < s.Length && s[i + 1] == '"')
+            {
+                i += 2;
+                continue;
+            }
+            return i + 1;
         }
         return -1;
     }
 
     private static int FindRawClose(ReadOnlySpan<char> s, int from, int quoteCount)
     {
-        var run = 0;
-        for (var i = from; i < s.Length; i++)
+        int i = from;
+        while (i < s.Length)
         {
-            run = s[i] == '"' ? run + 1 : 0;
-            if (run == quoteCount)
+            int rel = s[i..].IndexOf('"');
+            if (rel < 0) return -1;
+            i += rel;
+            int run = 1;
+            while (i + run < s.Length && s[i + run] == '"')
             {
-                return i + 1;
+                run++;
+                if (run == quoteCount) return i + run;
             }
+            if (run == quoteCount) return i + run;
+            i += run;
         }
         return -1;
     }
 
-    private static int FirstNonSpace(ReadOnlySpan<char> s, int from)
+    private static int FindRustRawClose(ReadOnlySpan<char> s, int from, int hashCount)
     {
-        var i = from;
-        while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+        int i = from;
+        while (i < s.Length)
+        {
+            int rel = s[i..].IndexOf('"');
+            if (rel < 0) return -1;
+            i += rel + 1;
+            int matched = 0;
+            while (matched < hashCount && i + matched < s.Length && s[i + matched] == '#')
+                matched++;
+            if (matched == hashCount) return i + matched;
+        }
+        return -1;
+    }
+
+    private static int FindTripleClose(ReadOnlySpan<char> s, int from, char quote)
+    {
+        int i = from;
+        while (i < s.Length)
+        {
+            int rel = s[i..].IndexOfAny(quote, '\\');
+            if (rel < 0) return -1;
+            i += rel;
+            if (s[i] == '\\')
+            {
+                i += 2;
+                continue;
+            }
+            if (i + 2 < s.Length && s[i + 1] == quote && s[i + 2] == quote)
+            {
+                return i + 3;
+            }
+            i++;
+        }
+        return -1;
+    }
+
+    /// <summary>Scans a char literal ('a', '🌟', '\n', '\u{1F600}'); returns end index or -1 for lifetimes ('a, 'static).</summary>
+    private static int ScanCharLiteral(ReadOnlySpan<char> s, int from, int maxLen)
+    {
+        if (from >= s.Length) return -1;
+        char first = s[from];
+        if (first == '\'') return -1; // empty '' is not a valid char literal
+
+        if (first != '\\')
+        {
+            if (from + 1 < s.Length && s[from + 1] == '\'') return from + 2;
+            if (from + 2 < s.Length && char.IsHighSurrogate(first) && s[from + 2] == '\'') return from + 3;
+            return -1;
+        }
+
+        // Escape sequence starting with '\'
+        int limit = Math.Min(s.Length, from - 1 + maxLen);
+        int i = from + 2;
+        while (i < limit)
+        {
+            if (s[i] == '\'') return i + 1;
+            if (s[i] == '\\') return -1;
+            i++;
+        }
+        return -1;
+    }
+
+    private static int ScanNumber(ReadOnlySpan<char> s, int start, bool digitSeparators)
+    {
+        int n = s.Length;
+        int i = start + 1;
+        var lut = Ascii;
+        while (i < n)
+        {
+            char ch = s[i];
+            if (ch < 128)
+            {
+                byte f = lut[ch];
+                if ((f & FlagIdentPart) != 0)
+                {
+                    if ((ch == 'e' || ch == 'E' || ch == 'p' || ch == 'P') &&
+                        i + 1 < n && (s[i + 1] == '+' || s[i + 1] == '-') &&
+                        i + 2 < n && (uint)(s[i + 2] - '0') <= 9u)
+                    {
+                        i += 2;
+                        continue;
+                    }
+                    i++;
+                    continue;
+                }
+                if (ch == '.')
+                {
+                    if (i + 1 < n && (uint)(s[i + 1] - '0') <= 9u)
+                    {
+                        i++;
+                        continue;
+                    }
+                    break;
+                }
+                if (digitSeparators && ch == '\'' && i + 1 < n && (lut[s[i + 1]] & (FlagDigit | FlagUpper | FlagLower)) != 0)
+                {
+                    i++;
+                    continue;
+                }
+                break;
+            }
+            if (!char.IsLetterOrDigit(ch)) break;
+            i++;
+        }
         return i;
     }
 
-    private static bool IsIdentStart(char c) => char.IsLetter(c) || c == '_';
-    private static bool IsIdentPart(char c) => char.IsLetterOrDigit(c) || c == '_';
-
-    private static bool IsAllUpper(ReadOnlySpan<char> w)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int FirstNonSpace(ReadOnlySpan<char> s, int from)
     {
-        foreach (var ch in w)
+        var lut = Ascii;
+        int i = from;
+        while (i < s.Length)
         {
-            if (char.IsLower(ch)) return false;
+            char c = s[i];
+            if (c < 128)
+            {
+                if ((lut[c] & FlagSpace) == 0) return i;
+            }
+            else if (!char.IsWhiteSpace(c))
+            {
+                return i;
+            }
+            i++;
         }
-        return true;
+        return i;
     }
 
-    private sealed class Grammar
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsSpace(char c) => c < 128 ? (Ascii[c] & FlagSpace) != 0 : char.IsWhiteSpace(c);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsIdentStart(char c) => c < 128 ? (Ascii[c] & FlagIdentStart) != 0 : char.IsLetter(c);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsIdentPart(char c) => c < 128 ? (Ascii[c] & FlagIdentPart) != 0 : char.IsLetterOrDigit(c);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsAsciiOrUnicodeLetter(char c) =>
+        c < 128 ? (Ascii[c] & (FlagUpper | FlagLower)) != 0 : char.IsLetter(c);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsUpperStartNotAllUpper(ReadOnlySpan<char> w)
     {
-        public required SyntaxLanguage Language { get; init; }
-        public HashSet<string> Keywords { get; init; } = [];
-        public HashSet<string> ControlKeywords { get; init; } = [];
-        public string? LineComment { get; init; } = "//";
-        public bool BlockComments { get; init; } = true;
-        public bool HashComment { get; init; }
-        public bool HashPreprocessor { get; init; }
-        public bool SingleQuoteStrings { get; init; }
-        public bool BackslashEscapes { get; init; } = true;
-        public bool DollarVariables { get; init; }
-        public bool DashedIdentifiers { get; init; }
-        public bool IdentifierHeuristics { get; init; } = true;
-
-        private static readonly Dictionary<SyntaxLanguage, Grammar> Cache = new();
-        private static readonly object CacheLock = new();
-
-        public static Grammar For(SyntaxLanguage lang)
+        char c0 = w[0];
+        if (c0 < 128 ? (uint)(c0 - 'A') > 25u : !char.IsUpper(c0)) return false;
+        for (int i = 1; i < w.Length; i++)
         {
-            lock (CacheLock)
-            {
-                if (!Cache.TryGetValue(lang, out var g))
-                {
-                    g = Create(lang);
-                    Cache[lang] = g;
-                }
-                return g;
-            }
+            char ch = w[i];
+            if (ch < 128 ? (uint)(ch - 'a') <= 25u : char.IsLower(ch)) return true;
         }
-
-        private static HashSet<string> Set(string words, bool ci = false) =>
-            new(words.Split(' ', StringSplitOptions.RemoveEmptyEntries), ci ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-
-        private const string CommonControl = "if else for while do switch case default break continue return throw try catch finally goto";
-
-        private static Grammar Create(SyntaxLanguage lang) => lang switch
-        {
-            SyntaxLanguage.CSharp => new Grammar
-            {
-                Language = lang,
-                HashPreprocessor = true,
-                ControlKeywords = Set(CommonControl + " foreach in await yield when"),
-                Keywords = Set("abstract as base bool byte char checked class const decimal delegate double enum event explicit extern false fixed float implicit int interface internal is lock long namespace new null object operator out override params private protected public readonly ref sbyte sealed short sizeof stackalloc static string struct this true typeof uint ulong unchecked unsafe ushort using virtual void volatile var dynamic async get set init value record required file global nameof where select from orderby group into let join on equals by ascending descending not and or with scoped nint nuint partial add remove alias managed unmanaged notnull args")
-            },
-            SyntaxLanguage.JavaScript => new Grammar
-            {
-                Language = lang,
-                SingleQuoteStrings = true,
-                ControlKeywords = Set(CommonControl + " of in await yield"),
-                Keywords = Set("var let const function class extends new this super null undefined true false typeof instanceof void delete import export from as default async static get set interface type enum implements private public protected readonly declare namespace module abstract keyof infer is any unknown never string number boolean symbol bigint object satisfies")
-            },
-            SyntaxLanguage.Java => new Grammar
-            {
-                Language = lang,
-                ControlKeywords = Set(CommonControl + " when"),
-                Keywords = Set("abstract boolean byte char class const double enum extends final float implements import instanceof int interface long native new null package private protected public short static strictfp super synchronized this throws transient true false void volatile var val fun object companion data sealed override open internal lateinit suspend let struct func init self import protocol extension guard")
-            },
-            SyntaxLanguage.Cpp => new Grammar
-            {
-                Language = lang,
-                HashPreprocessor = true,
-                ControlKeywords = Set(CommonControl + " co_await co_return co_yield"),
-                Keywords = Set("auto bool char class const constexpr consteval delete double enum explicit extern false float friend inline int long mutable namespace new noexcept nullptr operator private protected public register short signed sizeof static static_cast dynamic_cast reinterpret_cast const_cast struct template this true typedef typename union unsigned using virtual void volatile override final")
-            },
-            SyntaxLanguage.Go => new Grammar
-            {
-                Language = lang,
-                ControlKeywords = Set("if else for switch case default break continue return goto fallthrough select defer go range"),
-                Keywords = Set("package import func var const type struct interface map chan nil true false iota bool byte rune int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 float32 float64 string error any")
-            },
-            SyntaxLanguage.Rust => new Grammar
-            {
-                Language = lang,
-                ControlKeywords = Set("if else for while loop match break continue return in await"),
-                Keywords = Set("as async const crate dyn enum extern false fn impl let mod move mut pub ref self Self static struct super trait true type unsafe use where i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool char str")
-            },
-            SyntaxLanguage.Python => new Grammar
-            {
-                Language = lang,
-                LineComment = null,
-                BlockComments = false,
-                HashComment = true,
-                SingleQuoteStrings = true,
-                ControlKeywords = Set("if elif else for while break continue return raise try except finally with yield await pass match case"),
-                Keywords = Set("and as assert async class def del from global import in is lambda nonlocal not or None True False self")
-            },
-            SyntaxLanguage.Sql => new Grammar
-            {
-                Language = lang,
-                LineComment = null,
-                SingleQuoteStrings = true,
-                BackslashEscapes = false,
-                IdentifierHeuristics = false,
-                ControlKeywords = Set("if else begin end while return case when then", ci: true),
-                Keywords = Set("select from where and or not insert into values update set delete create alter drop table view index procedure function trigger as on join inner left right outer full cross group by order having distinct top limit offset union all exists in is null like between declare with primary key foreign references default constraint int bigint varchar nvarchar char text datetime date bit decimal float uniqueidentifier go exec execute merge output asc desc count sum avg min max cast convert coalesce isnull", ci: true)
-            },
-            SyntaxLanguage.PowerShell => new Grammar
-            {
-                Language = lang,
-                LineComment = null,
-                BlockComments = false,
-                HashComment = true,
-                SingleQuoteStrings = true,
-                BackslashEscapes = false,
-                DollarVariables = true,
-                DashedIdentifiers = true,
-                IdentifierHeuristics = false,
-                ControlKeywords = Set("if elseif else foreach for while do until switch break continue return throw try catch finally trap exit", ci: true),
-                Keywords = Set("function param begin process end filter class enum using module in", ci: true)
-            },
-            _ => new Grammar // Shell
-            {
-                Language = lang,
-                LineComment = null,
-                BlockComments = false,
-                HashComment = true,
-                SingleQuoteStrings = true,
-                BackslashEscapes = true,
-                DollarVariables = true,
-                IdentifierHeuristics = false,
-                ControlKeywords = Set("if then else elif fi for while until do done case esac in return exit break continue"),
-                Keywords = Set("function local export readonly declare set unset echo source true false FROM RUN CMD COPY ADD ENV ARG WORKDIR ENTRYPOINT EXPOSE USER LABEL VOLUME")
-            }
-        };
+        return false;
     }
 }
