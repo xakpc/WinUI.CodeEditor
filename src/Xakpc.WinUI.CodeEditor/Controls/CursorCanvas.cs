@@ -10,12 +10,14 @@ namespace Xakpc.WinUI.CodeEditor.Controls;
 /// </summary>
 public sealed partial class CursorCanvas : Canvas
 {
+    private readonly InputSystemCursor _ibeam = InputSystemCursor.Create(InputSystemCursorShape.IBeam);
+    private readonly InputSystemCursor _arrow = InputSystemCursor.Create(InputSystemCursorShape.Arrow);
     private InputSystemCursorShape _currentShape = InputSystemCursorShape.IBeam;
 
     /// <summary>Creates a text cursor surface.</summary>
     public CursorCanvas()
     {
-        ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.IBeam);
+        ProtectedCursor = _ibeam;
     }
 
     /// <summary>Changes the pointer shape over this canvas.</summary>
@@ -23,6 +25,11 @@ public sealed partial class CursorCanvas : Canvas
     {
         if (_currentShape == shape) return;
         _currentShape = shape;
-        ProtectedCursor = InputSystemCursor.Create(shape);
+        ProtectedCursor = shape switch
+        {
+            InputSystemCursorShape.IBeam => _ibeam,
+            InputSystemCursorShape.Arrow => _arrow,
+            _ => InputSystemCursor.Create(shape)
+        };
     }
 }

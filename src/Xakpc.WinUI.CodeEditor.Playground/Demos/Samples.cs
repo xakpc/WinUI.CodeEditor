@@ -65,11 +65,16 @@ internal static class Samples
     {
         var timer = editor.DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(250);
+        string? lastText = null;
         timer.Tick += (_, _) =>
         {
+            if (editor.XamlRoot is null) return;
             var m = editor.Metrics;
-            label.Text = $"{editor.LineCount:N0} lines   ·   Open {m.Open:F1} ms   ·   Draw {m.Draw.Last:F2} / p99 {m.Draw.P99:F2} ms   ·   " +
+            string text = $"{editor.LineCount:N0} lines   ·   Open {m.Open:F1} ms   ·   Draw {m.Draw.Last:F2} / p99 {m.Draw.P99:F2} ms   ·   " +
                 $"Edit {m.Commit.Last:F2} / p99 {m.Commit.P99:F2} ms   ·   Cache {m.HitRate:F0}%   ·   {editor.XamlRoot.RasterizationScale:P0} DPI";
+            if (text == lastText) return;
+            lastText = text;
+            label.Text = text;
         };
         editor.Loaded += (_, _) => timer.Start();
         editor.Unloaded += (_, _) => timer.Stop();
