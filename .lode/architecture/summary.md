@@ -23,15 +23,18 @@ flowchart LR
 
 ## Current Repository Modules
 
-- `Xakpc.WinUI.CodeEditor/Core/TextPosition.cs` - Zero-based `(Line, Col)` value type.
-- `Xakpc.WinUI.CodeEditor/Core/EditorDocument.cs` - Pure-C# line buffer, selection state, and range edits.
-- `Xakpc.WinUI.CodeEditor/Core/EditHistory.cs` - Delta undo and redo journal with a reusable `char[]` arena.
-- `Xakpc.WinUI.CodeEditor/Syntax/SyntaxLexer.cs` - SIMD-accelerated stateful 15-language lexical highlighter and state-only scanner with no external dependencies.
-- `Xakpc.WinUI.CodeEditor/Syntax/SyntaxGrammars.cs` - Lock-free grammar tables, static ASCII dispatch tables, and bitmask-filtered `FrozenDictionary` keyword maps.
-- `Xakpc.WinUI.CodeEditor/Controls/CursorCanvas.cs` - `Canvas` subclass that scopes `ProtectedCursor` to the editor area.
-- `Xakpc.WinUI.CodeEditor/Themes/SyntaxColors.xaml` - Dark, Light, and HighContrast brush resources.
-- `Xakpc.WinUI.CodeEditor/Assets/Fonts/` - Bundled Hack v3.003 fonts (`Regular`, `Bold`, `Italic`, `BoldItalic`).
-- `Xakpc.WinUI.CodeEditor.Playground/` - Interactive WinUI 3 showcase application hosting all editor use cases, demos, stress tests, and Release Native AOT checks.
+- `Directory.Build.props` - Centralizes `build/bin/`, `build/obj/`, and `build/AppPackages/` outputs and debug symbol settings.
+- `src/Xakpc.WinUI.CodeEditor/Core/TextPosition.cs` - Zero-based `(Line, Col)` value type.
+- `src/Xakpc.WinUI.CodeEditor/Core/EditorDocument.cs` - Pure-C# line buffer, Fenwick offset index, selection state, and range edits.
+- `src/Xakpc.WinUI.CodeEditor/Core/EditHistory.cs` - Delta undo and redo journal with a reusable `char[]` arena.
+- `src/Xakpc.WinUI.CodeEditor/Syntax/SyntaxLexer.cs` - SIMD-accelerated stateful 15-language lexical highlighter and state-only scanner with no external dependencies.
+- `src/Xakpc.WinUI.CodeEditor/Syntax/SyntaxGrammars.cs` - Lock-free grammar tables, static ASCII dispatch tables, and bitmask-filtered `FrozenDictionary` keyword maps.
+- `src/Xakpc.WinUI.CodeEditor/Controls/CursorCanvas.cs` - `Canvas` subclass that scopes `ProtectedCursor` to the editor area.
+- `src/Xakpc.WinUI.CodeEditor/Themes/SyntaxColors.xaml` - Dark, Light, and HighContrast brush resources.
+- `src/Xakpc.WinUI.CodeEditor/Assets/Fonts/` - Bundled Hack v3.003 fonts (`Regular`, `Bold`, `Italic`, `BoldItalic`).
+- `src/Xakpc.WinUI.CodeEditor.Playground/` - Interactive WinUI 3 showcase application hosting all editor use cases, demos, stress tests, and Release Native AOT checks.
+- `tests/Editor.Tests.csproj` - Portable `net10.0` xUnit test suite included in `Xakpc.WinUI.CodeEditor.slnx`.
+- `benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks/` - Portable `net10.0` BenchmarkDotNet suite for lexer throughput and burst edit/undo profiling.
 
 ## Concrete Wiring Pattern
 

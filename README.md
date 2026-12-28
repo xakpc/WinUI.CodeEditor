@@ -40,6 +40,8 @@ The layout takes inspiration from [Microsoft's WinUI Gallery](https://github.com
 ```powershell
 dotnet build Xakpc.WinUI.CodeEditor.slnx -p:Platform=x64
 dotnet test tests -c Release
+dotnet run -c Release --project benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks
+dotnet publish src/Xakpc.WinUI.CodeEditor.Playground -c Release -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false
 pwsh -File scripts/test-playground.ps1
 pwsh -File scripts/test-playground.ps1 -Package
 ```

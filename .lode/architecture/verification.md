@@ -5,9 +5,10 @@ See [control](editor-control.md), [Release targets](../plans/roadmap.md), and [P
 ```powershell
 dotnet test tests -c Release
 dotnet build Xakpc.WinUI.CodeEditor.slnx -p:Platform=x64
+dotnet publish src/Xakpc.WinUI.CodeEditor.Playground -c Release -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false
 pwsh -NoProfile -File scripts/test-playground.ps1
 pwsh -NoProfile -File scripts/test-playground.ps1 -Package
-dotnet pack Xakpc.WinUI.CodeEditor -c Release -o .lode/tmp/packages
+dotnet pack src/Xakpc.WinUI.CodeEditor -c Release -o .lode/tmp/packages
 ```
 
 ```mermaid
@@ -21,7 +22,7 @@ flowchart TD
 
 ## Test Boundaries
 
-- The xUnit project in `tests/` compiles the same core and syntax files as the library. It stays outside the WinUI solution. It needs no XAML runtime.
+- The xUnit project in `tests/Editor.Tests.csproj` and the BenchmarkDotNet project in `benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks/` compile the same pure-C# core and syntax files as the library. Both are included in `Xakpc.WinUI.CodeEditor.slnx` and need no XAML runtime.
 - The [Playground gallery](playground.md) opens on Home. The desktop test checks the default Markdown sample, the `.md` search result, and the change to Python. It also checks Back, Workbench history, and the source files for each demo.
 - Use Workbench for language and theme changes. Use Stress bench for large files. The custom plugin reads HTTP requests. Multiple editors tests separate histories and tab life. Edge cases shows UTF-16 columns and escaped separators.
 - Use PowerShell 7.4 or later on Windows for the desktop test. The script publishes an unpackaged Release x64 app with `EditorPerf=true`. The app starts the test only with `--editor-perf`. It writes a private report in a new directory under `.lode/tmp/`. The process must exit with code zero and the report must end with `PASS`.
