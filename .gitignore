@@ -361,7 +361,10 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Lode temporary session files and centralized build output
 .lode/tmp/
+/build/
+
 .dotnet
 
 # Development certificate

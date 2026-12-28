@@ -8,6 +8,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $app = 'Xakpc.WinUI.CodeEditor.Playground'
+$appProject = Join-Path $root "src\$app"
+$libProject = Join-Path $root 'src\Xakpc.WinUI.CodeEditor'
 $work = Join-Path $root '.lode/tmp'
 $publish = Join-Path $work 'perf-app'
 $extra = @()
@@ -16,13 +18,13 @@ if ($Package) {
     if (!$SkipPublish) {
         $packages = Join-Path $work 'packages'
         $version = '1.0.0-test.' + [DateTime]::UtcNow.Ticks
-        dotnet pack (Join-Path $root 'Xakpc.WinUI.CodeEditor') -c Release -p:PackageVersion=$version -o $packages
+        dotnet pack $libProject -c Release -p:PackageVersion=$version -o $packages
         if ($LASTEXITCODE) { throw "NuGet pack failed ($LASTEXITCODE)" }
         $extra = @("-p:EditorPackageVersion=$version", "-p:RestoreAdditionalProjectSources=$packages")
     }
 }
 if (!$SkipPublish) {
-    dotnet publish (Join-Path $root $app) -c Release -r win-x64 -p:WindowsPackageType=None -p:EditorPerf=true -o $publish @extra
+    dotnet publish $appProject -c Release -r win-x64 -p:WindowsPackageType=None -p:EditorPerf=true -o $publish @extra
     if ($LASTEXITCODE) { throw "Native AOT publish failed ($LASTEXITCODE)" }
 }
 foreach ($file in 'Hack-Regular.ttf','Hack-Italic.ttf','Hack-Bold.ttf','Hack-BoldItalic.ttf','Hack-LICENSE.md') {

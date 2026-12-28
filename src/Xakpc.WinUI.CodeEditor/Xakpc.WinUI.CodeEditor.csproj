@@ -19,7 +19,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <None Update="buildTransitive\Xakpc.WinUI.CodeEditor.targets" Pack="true" PackagePath="buildTransitive\Xakpc.WinUI.CodeEditor.targets" />
     <!-- Hack code font (MIT / Bitstream Vera, see Assets\Fonts\Hack-LICENSE.md) -->
     <Content Include="Assets\Fonts\Hack-*.ttf" Pack="false" />

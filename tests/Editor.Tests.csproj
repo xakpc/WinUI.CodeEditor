@@ -8,8 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Compile the portable sources without loading WinUI or the Windows runtime. -->
-    <Compile Include="..\Xakpc.WinUI.CodeEditor\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
-    <Compile Include="..\Xakpc.WinUI.CodeEditor\Syntax\*.cs" Link="Syntax\%(Filename)%(Extension)" />
+    <Compile Include="..\src\Xakpc.WinUI.CodeEditor\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
+    <Compile Include="..\src\Xakpc.WinUI.CodeEditor\Syntax\*.cs" Link="Syntax\%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" />
