@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Xakpc.WinUI.CodeEditor.Playground (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "Xakpc.WinUI.CodeEditor.Playground (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
