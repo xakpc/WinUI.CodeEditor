@@ -23,9 +23,42 @@ public sealed partial class MainPage
             await Task.Delay(350);
             Require(IsLoaded, "Shell did not load");
             Log($"Viewport {ActualWidth} x {ActualHeight} DIP, scale {XamlRoot.RasterizationScale}");
-            var bench = new StressBenchPage();
-            Host.Content = bench;
+            Require(Home.IsLoaded && Home.ActualWidth > 0 && _current == Gallery.Home, "Home did not load");
+            var languages = Gallery.Languages.Select(item => item.Language).ToHashSet();
+            Require(languages.Count == Gallery.Languages.Length && languages.SetEquals(
+                Enum.GetValues<SyntaxLanguage>().Select(language => (SyntaxLanguage?)language)), "Language gallery mismatch");
+            Open(Gallery.Workbench);
             UpdateLayout();
+            var workbench = (WorkbenchPage)Host.Content;
+            await WaitForDraw(workbench.Surface, 0);
+            Require(workbench.Surface.Language == SyntaxLanguage.Markdown && workbench.Surface.FirstLine.StartsWith("# "),
+                "Workbench did not start with the Markdown sample");
+            Require(Gallery.Search(".md").First().Language == SyntaxLanguage.Markdown, "Missing Markdown suggestion");
+            long markdownFrame = workbench.Surface.Metrics.Frames;
+            Suggest("python");
+            Require(SearchBox.Items.Count > 0 && SearchBox.Items[0] is "Python", "Missing Python suggestion");
+            Open(Gallery.Search("python").First());
+            UpdateLayout();
+            await WaitForDraw(workbench.Surface, markdownFrame);
+            Require(workbench.Surface.Language == SyntaxLanguage.Python, "Search did not select the requested language");
+            workbench.Surface.Insert("# sample");
+            new SourceDialog(workbench).CheckFiles();
+            Open(Gallery.Settings);
+            UpdateLayout();
+            Require(Back() && ReferenceEquals(Host.Content, workbench) && workbench.Surface.CanUndo, "Workbench history lost");
+            Require(Back() && _current == Gallery.Home && _history.Count == 0, "Back navigation failed");
+            Log("Gallery navigation, language search and Workbench history");
+
+            T OpenDemo<T>(GalleryItem item) where T : Microsoft.UI.Xaml.Controls.Page
+            {
+                Open(item);
+                UpdateLayout();
+                if (Host.Content is not T page) throw new InvalidOperationException($"Failed to open {item.Title}");
+                new SourceDialog(page).CheckFiles();
+                return page;
+            }
+
+            var bench = OpenDemo<StressBenchPage>(Gallery.Stress);
             var editor = bench.Surface;
             await WaitForDraw(editor, 0);
             Log($"Font {editor.FontSource}");
@@ -112,17 +145,69 @@ public sealed partial class MainPage
             await Task.Delay(250);
             Require(editor.Text == editor.GetText(), "Debounced synchronization failed");
             var dark = editor.SurfaceColor;
+            var accent = new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Accent);
+            bool systemHighContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
             foreach (ElementTheme theme in new[] { ElementTheme.Dark, ElementTheme.Light, ElementTheme.Default })
             {
                 old = metrics.Frames;
                 editor.RequestedTheme = theme;
                 editor.ContrastPreview = theme == ElementTheme.Default;
                 await WaitForDraw(editor, old);
-                if (theme == ElementTheme.Dark) dark = editor.SurfaceColor;
-                if (theme == ElementTheme.Light && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+                Log($"Theme {theme} (actual {editor.ActualTheme}) contrast preview {editor.ContrastPreview}, background {editor.SurfaceColor}, selection {editor.SelectionColor}, text {editor.TextColor}");
+                Require(editor.UsesClearType && editor.SurfaceColor.A == 255, $"Default surface is not opaque ClearType in {theme}");
+                if (theme == ElementTheme.Dark)
+                {
+                    dark = editor.SurfaceColor;
+                    if (!systemHighContrast)
+                        Require(dark.R < 80 && dark.G < 80 && dark.B < 80, $"Dark surface is too bright: {dark}");
+                }
+                if (theme != ElementTheme.Default && !systemHighContrast)
+                {
+                    var sel = editor.SelectionColor;
+                    Require(sel.R == accent.R && sel.G == accent.G && sel.B == accent.B && sel.A is > 0 and < 255,
+                        $"Selection color {sel} does not match system accent {accent}");
+                }
+                if (theme == ElementTheme.Light && !systemHighContrast)
+                {
                     Require(!dark.Equals(editor.SurfaceColor), "Light and dark palettes are identical");
-                Log($"Theme {theme} contrast preview {editor.ContrastPreview}, background {editor.SurfaceColor}");
+                    Require(editor.SurfaceColor.R > 200 && editor.SurfaceColor.G > 200 && editor.SurfaceColor.B > 200,
+                        $"Light surface is too dark: {editor.SurfaceColor}");
+                }
             }
+            editor.ContrastPreview = false;
+            old = metrics.Frames;
+            editor.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            await WaitForDraw(editor, old);
+            Require(!editor.UsesClearType && editor.SurfaceColor.A == 0, "Transparent background did not switch to Grayscale");
+            old = metrics.Frames;
+            editor.Background = null;
+            await WaitForDraw(editor, old);
+            Require(editor.UsesClearType && editor.SurfaceColor.A == 255, "Clearing Background did not restore opaque ClearType");
+
+            Require(editor.CornerRadius.TopLeft > 0 && editor.BorderThickness.Left > 0, "System control corner radius or border thickness not applied");
+            var enabledText = editor.TextColor;
+            old = metrics.Frames;
+            editor.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Orange);
+            await WaitForDraw(editor, old);
+            Require(editor.TextColor.Equals(Microsoft.UI.Colors.Orange), "Local Foreground override was not applied");
+            editor.ClearValue(CodeEditorControl.ForegroundProperty);
+            old = metrics.Frames;
+            editor.IsEnabled = false;
+            await WaitForDraw(editor, old);
+            Require(!editor.TextColor.Equals(enabledText) && editor.SelectionColor.A == 0, "Disabled state did not apply system disabled brushes");
+            old = metrics.Frames;
+            editor.IsEnabled = true;
+            await WaitForDraw(editor, old);
+            string defaultFont = editor.FontSource ?? string.Empty;
+            old = metrics.Frames;
+            editor.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas");
+            await WaitForDraw(editor, old);
+            Require(editor.FontSource == "Consolas", $"FontFamily override failed: {editor.FontSource}");
+            old = metrics.Frames;
+            editor.ClearValue(CodeEditorControl.FontFamilyProperty);
+            await WaitForDraw(editor, old);
+            Require(editor.FontSource == defaultFont, "Clearing FontFamily did not restore default font");
+            Log("Verified system frame, Foreground, IsEnabled, FontFamily, and ClearType/Grayscale switching");
             for (int i = 0; i < 20; i++)
             {
                 old = metrics.Frames;
@@ -131,19 +216,22 @@ public sealed partial class MainPage
                 await WaitForDraw(editor, old, $"reload {i + 1}");
             }
             Log("20 viewport reloads");
-            Host.Content = new CustomPluginPage();
-            UpdateLayout();
+            OpenDemo<CustomPluginPage>(Gallery.Plugin);
             await Task.Delay(100);
-            Host.Content = new EdgeCasesPage();
-            UpdateLayout();
+            OpenDemo<EdgeCasesPage>(Gallery.Edges);
             await Task.Delay(100);
-            var multi = new MultiInstancePage();
-            Host.Content = multi;
-            UpdateLayout();
+            var multi = OpenDemo<MultiInstancePage>(Gallery.Multiple);
             await WaitForDraw(multi.Left, 0);
+            Log("Verified XAML and C# sources for all five demos");
             multi.Left.Insert("test");
             Require(multi.Left.CanUndo && !multi.Right.CanUndo, "Undo histories are shared");
+            double splitHeight = multi.Left.ActualHeight;
             Log(await multi.CycleAsync());
+            var tab = multi.ActiveTab ?? throw new InvalidOperationException("Active tab editor missing");
+            await WaitForDraw(tab, 0, "tabbed editor");
+            Require(tab.ActualHeight > splitHeight * 0.5 && tab.ActualHeight > 150,
+                $"Tabbed editor collapsed to {tab.ActualHeight:F0} DIP (split {splitHeight:F0} DIP)");
+            Log($"Tabbed editor {tab.ActualWidth:F0} x {tab.ActualHeight:F0} DIP");
             Log($"Median open {opens[2]:F2} ms, scroll p99 {draw:F3} ms, edit p99 {edit:F3} ms");
             Require(opens[2] <= 50 && draw <= 2 && edit <= 2, "Latency target exceeded");
             Log("PASS");

@@ -10,6 +10,7 @@ public sealed partial class MultiInstancePage : Page
     private int _total, _loads, _unloads;
     internal CodeEditorControl Left => LeftEditor;
     internal CodeEditorControl Right => RightEditor;
+    internal CodeEditorControl? ActiveTab => (Tabs.SelectedItem as TabViewItem)?.Content as CodeEditorControl;
 
     public MultiInstancePage()
     {

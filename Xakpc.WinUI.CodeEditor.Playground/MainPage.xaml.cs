@@ -1,30 +1,157 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Xakpc.WinUI.CodeEditor.Playground.Demos;
 
 namespace Xakpc.WinUI.CodeEditor.Playground;
 
 public sealed partial class MainPage : Page
 {
+    private readonly Dictionary<GalleryItem, NavigationViewItem> _menu = [];
+    private readonly Stack<GalleryItem> _history = [];
+    private GalleryItem _current = Gallery.Home;
+    private WorkbenchPage? _workbench;
+
+    internal TitleBar WindowTitleBar => AppTitleBar;
+
     public MainPage()
     {
         InitializeComponent();
-        Shell.SelectedItem = Shell.MenuItems[0];
+        AddItem(Gallery.Home);
+        Shell.MenuItems.Add(new NavigationViewItemHeader { Content = "Editor samples" });
+        foreach (var demo in Gallery.Demos)
+        {
+            if (demo == Gallery.Stress) Shell.MenuItems.Add(new NavigationViewItemHeader { Content = "Testing" });
+            AddItem(demo);
+        }
+        Shell.SelectedItem = _menu[Gallery.Home];
+        Home.Selected += Open;
 #if EDITOR_PERF
         Loaded += RunChecks;
 #endif
     }
 
-    private void Navigate(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    private void AddItem(GalleryItem item)
     {
-        if (args.SelectedItem is not NavigationViewItem item) return;
-        sender.Header = item.Content;
-        Host.Content = sender.MenuItems.IndexOf(item) switch
+        var link = new NavigationViewItem { Content = item.Title, Tag = item, Icon = new FontIcon { Glyph = item.Icon } };
+        _menu.Add(item, link);
+        Shell.MenuItems.Add(link);
+    }
+
+    private void ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.IsSettingsInvoked) Open(Gallery.Settings);
+        else if (args.InvokedItemContainer is NavigationViewItem { Tag: GalleryItem item }) Open(item);
+    }
+
+    private void TogglePane(TitleBar sender, object args) => Shell.IsPaneOpen = !Shell.IsPaneOpen;
+
+    private void BackRequested(TitleBar sender, object args) => Back();
+
+    private void GoBack(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) => args.Handled = Back();
+
+    private bool Back()
+    {
+        if (!_history.TryPop(out var previous)) return false;
+        Show(previous);
+        return true;
+    }
+
+    private void Open(GalleryItem item)
+    {
+        var destination = item.Language is null ? item : Gallery.Workbench;
+        if (destination != _current)
         {
-            1 => new StressBenchPage(),
-            2 => new CustomPluginPage(),
-            3 => new MultiInstancePage(),
-            4 => new EdgeCasesPage(),
-            _ => new WorkbenchPage()
+            _history.Push(_current);
+            Show(destination);
+        }
+        if (item.Language is { } language) _workbench!.SelectLanguage(language);
+        if (Shell.DisplayMode != NavigationViewDisplayMode.Expanded) Shell.IsPaneOpen = false;
+    }
+
+    private void Show(GalleryItem item)
+    {
+        _current = item;
+        AppTitleBar.IsBackButtonVisible = _history.Count > 0;
+        Shell.SelectedItem = item == Gallery.Settings ? Shell.SettingsItem : _menu[item];
+        Home.Visibility = item == Gallery.Home ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanel.Visibility = item == Gallery.Settings ? Visibility.Visible : Visibility.Collapsed;
+        DemoScroll.Visibility = item.CreatePage is null ? Visibility.Collapsed : Visibility.Visible;
+        Heading.Text = item.Title;
+        Description.Text = item.Description;
+        // Preserve the working document across visits without caching large test fixtures.
+        Host.Content = item == Gallery.Workbench && _workbench is not null ? _workbench : item.CreatePage?.Invoke();
+        if (Host.Content is WorkbenchPage workbench) _workbench = workbench;
+    }
+
+    private void SizeDemo(object sender, SizeChangedEventArgs args) => DemoLayout.Height = args.NewSize.Height;
+
+    private void SizeShell(object sender, SizeChangedEventArgs args)
+    {
+        bool compact = args.NewSize.Width < 720;
+        AppTitleBar.Title = compact ? string.Empty : "Code Editor Playground";
+        SearchBox.PlaceholderText = compact ? "Search" : "Search demos and languages...";
+        DemoLayout.Padding = compact ? new Thickness(16) : new Thickness(32, 24, 32, 32);
+        SourceLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void FocusSearch(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
+        args.Handled = SearchBox.Focus(FocusState.Keyboard);
+
+    private void SearchChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        Suggest(sender.Text.Trim());
+    }
+
+    private void Suggest(string query)
+    {
+        if (query.Length == 0)
+        {
+            SearchBox.ItemsSource = null;
+            return;
+        }
+        var results = Gallery.Search(query).Select(item => item.Title).ToList();
+        if (results.Count == 0) results.Add("No matching samples");
+        SearchBox.ItemsSource = results;
+    }
+
+    private void SearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        string query = (args.ChosenSuggestion as string ?? args.QueryText).Trim();
+        if (query.Length == 0 || Gallery.Search(query).FirstOrDefault() is not { } item) return;
+        sender.Text = string.Empty;
+        SearchBox.ItemsSource = null;
+        Open(item);
+    }
+
+    private void ThemeChanged(object sender, SelectionChangedEventArgs args)
+    {
+        RequestedTheme = ((ComboBox)sender).SelectedIndex switch
+        {
+            1 => ElementTheme.Light,
+            2 => ElementTheme.Dark,
+            _ => ElementTheme.Default
         };
+    }
+
+    private async void ViewSource(object sender, RoutedEventArgs args)
+    {
+        if (Host.Content is not Page page) return;
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        try
+        {
+            var dialog = new SourceDialog(page) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
+            await dialog.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            if (IsLoaded) Description.Text = $"Cannot display the sample source. {ex.Message}";
+        }
+        finally
+        {
+            if (IsLoaded) button.IsEnabled = true;
+        }
     }
 }

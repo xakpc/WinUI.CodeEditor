@@ -39,6 +39,25 @@ internal static class Samples
         SyntaxLanguage.Sql => "-- Bright stars\nSELECT name, magnitude\nFROM catalog\nWHERE magnitude < 6\nORDER BY magnitude;",
         SyntaxLanguage.PowerShell => "param([string] $Catalog)\n\nImport-Csv $Catalog | Where-Object { $_.Magnitude -lt 6 }",
         SyntaxLanguage.Shell => "#!/bin/sh\nfor star in Sirius Vega; do\n  echo \"$star\"\ndone",
+        SyntaxLanguage.Markdown => """
+            # Observing the Summer Triangle
+
+            Find **Vega** first, then look for *Deneb* and *Altair*.
+            See the [star catalog](catalog.md) for a finder chart.
+
+            ## Field notes
+
+            - [x] Align the telescope
+            - [ ] Record the sky conditions
+
+            > Give your eyes time to adjust to the dark.
+
+            Save each observation in `stars.json`.
+
+            ```json
+            { "name": "Vega", "magnitude": 0.03 }
+            ```
+            """,
         _ => "Observing notes\n\nSirius     −1.46\nVega        0.03\nAltair      0.76"
     };
 
