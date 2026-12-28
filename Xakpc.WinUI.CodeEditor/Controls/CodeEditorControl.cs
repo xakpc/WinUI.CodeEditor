@@ -17,13 +17,16 @@ public sealed partial class CodeEditorControl : UserControl
     private readonly EditorDocument _doc = new();
     private readonly EditHistory _history = new();
     private readonly SyntaxStateCache _syntax = new();
-    private ISyntaxHighlighter _lexer = BuiltInSyntaxHighlighter.For(SyntaxLanguage.Plain);
+    private ISyntaxHighlighter _lexer = BuiltInSyntaxHighlighter.For(DefaultLanguage);
     private readonly DispatcherQueueTimer _sync, _blink, _drag;
     private readonly UISettings _uiSettings = new();
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _queue;
     private readonly AccessibilitySettings _accessibility = new();
     private bool _isSyncingTextDp, _focused;
     private int _syncedDocVersion;
+    private TextPosition _caretDp;
+    private const int SyncDebounceMs = 150;
+    private long _lastEditTick;
     private XamlRoot? _root;
     private long _loadStart;
     private CanvasControl? _surface;
@@ -32,7 +35,7 @@ public sealed partial class CodeEditorControl : UserControl
     internal int VisualColumn => Visual(_doc.Caret);
     internal string FirstLine => _doc.Lines[0];
 
-    /// <summary>Creates an empty editable document with plain text highlighting.</summary>
+    /// <summary>Creates an empty editable document with Markdown highlighting.</summary>
     public CodeEditorControl()
     {
         _queue = DispatcherQueue;
@@ -40,15 +43,28 @@ public sealed partial class CodeEditorControl : UserControl
         _syntax.Reset(1);
         _blink = CreateTimer(530, true);
         _blink.Tick += (_, _) => Caret.Opacity = 1 - Caret.Opacity;
-        _sync = CreateTimer(150, false);
-        _sync.Tick += (_, _) => SyncText();
+        _sync = CreateTimer(SyncDebounceMs, false);
+        _sync.Tick += (_, _) => OnSyncTick();
         _drag = CreateTimer(50, true);
         _drag.Tick += (_, _) => DragTick();
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
-        ActualThemeChanged += (_, _) => RefreshPalette();
+        DisabledProbe.ActualThemeChanged += (_, _) => RefreshPalette();
+        IsEnabledChanged += (_, _) =>
+        {
+            if (!IsEnabled)
+            {
+                _focused = false;
+                ResetBlink();
+            }
+            RefreshPalette();
+        };
         RegisterPropertyChangedCallback(FontSizeProperty, (_, _) => ResetFormat());
+        RegisterPropertyChangedCallback(FontFamilyProperty, (_, _) => ResetFormat());
+        RegisterPropertyChangedCallback(BackgroundProperty, (_, _) => RefreshPalette());
+        RegisterPropertyChangedCallback(ForegroundProperty, (_, _) => RefreshPalette());
+        RegisterPropertyChangedCallback(BorderBrushProperty, (_, _) => RefreshPalette());
         Viewport.SizeChanged += (_, _) => UpdateBounds();
         Vertical.ValueChanged += (_, _) => Repaint();
         Horizontal.ValueChanged += (_, _) => Repaint();
@@ -107,6 +123,10 @@ public sealed partial class CodeEditorControl : UserControl
         _sync.Stop();
         SyncText();
         ClearLayouts();
+        _boundsValid = false;
+        _caretVisible = false;
+        _caretLeft = float.NaN;
+        _caretTop = float.NaN;
         _format?.Dispose();
         _format = null;
         if (_surface is { } surface)
@@ -145,8 +165,25 @@ public sealed partial class CodeEditorControl : UserControl
     private void ScheduleSync()
     {
         if (!IsLoaded || _syncedDocVersion == _doc.Version) return;
-        _sync.Stop();
-        _sync.Start();
+        _lastEditTick = Environment.TickCount64;
+        if (!_sync.IsRunning)
+        {
+            _sync.Interval = TimeSpan.FromMilliseconds(SyncDebounceMs);
+            _sync.Start();
+        }
+    }
+
+    private void OnSyncTick()
+    {
+        if (_syncedDocVersion == _doc.Version) return;
+        long elapsed = Environment.TickCount64 - _lastEditTick;
+        if (elapsed < SyncDebounceMs - 5)
+        {
+            _sync.Interval = TimeSpan.FromMilliseconds(Math.Max(10, SyncDebounceMs - elapsed));
+            _sync.Start();
+            return;
+        }
+        SyncText();
     }
 
     private void SyncText()
@@ -198,7 +235,7 @@ public sealed partial class CodeEditorControl : UserControl
         _pendingHighSurrogate = null;
         _syntax.Edited(first, oldEnd, delta, LastVisible, _doc, _lexer);
         UpdateWidths(first, oldEnd + delta, false);
-        UpdateBounds();
+        UpdateBounds(repaint: false);
         NotifySelection();
         ScheduleSync();
         Metrics.Commit.Add(Stopwatch.GetElapsedTime(timestamp).TotalMilliseconds);
@@ -207,9 +244,14 @@ public sealed partial class CodeEditorControl : UserControl
 
     private void NotifySelection()
     {
-        if (CaretPosition != _doc.Caret) CaretPosition = _doc.Caret;
-        EnsureCaretVisible();
-        ResetBlink();
+        if (_caretDp != _doc.Caret)
+        {
+            _caretDp = _doc.Caret;
+            CaretPosition = _doc.Caret;
+        }
+        EnsureCaretVisible(repaint: false);
+        Repaint();
+        ResetBlink(positionCaret: false);
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 }

@@ -18,15 +18,17 @@ public sealed partial class CodeEditorControl
         set => SetExternalText(value ?? string.Empty);
     }
 
+    private const SyntaxLanguage DefaultLanguage = SyntaxLanguage.Markdown;
+
     /// <summary>Identifies the <see cref="Language"/> dependency property.</summary>
     public new static readonly DependencyProperty LanguageProperty = DependencyProperty.Register(
         nameof(Language), typeof(SyntaxLanguage), typeof(CodeEditorControl),
-        new PropertyMetadata(SyntaxLanguage.Plain, OnGrammarChanged));
+        new PropertyMetadata(DefaultLanguage, OnGrammarChanged));
 
-    /// <summary>Built-in grammar to use when Highlighter is null.</summary>
+    /// <summary>Built-in grammar to use when Highlighter is null. Defaults to Markdown.</summary>
     public new SyntaxLanguage Language
     {
-        get => GetValue(LanguageProperty) is SyntaxLanguage value ? value : SyntaxLanguage.Plain;
+        get => GetValue(LanguageProperty) is SyntaxLanguage value ? value : DefaultLanguage;
         set => SetValue(LanguageProperty, value);
     }
 
@@ -162,7 +164,11 @@ public sealed partial class CodeEditorControl
     private static void OnCaretChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var editor = (CodeEditorControl)sender;
-        if (args.NewValue is TextPosition pos && pos != editor._doc.Caret) editor.Move(pos, false);
+        if (args.NewValue is TextPosition pos)
+        {
+            editor._caretDp = pos;
+            if (pos != editor._doc.Caret) editor.Move(pos, false);
+        }
     }
 
     private static void OnGrammarChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)

@@ -27,7 +27,7 @@ public sealed partial class CodeEditorControl
         Overlay.PointerReleased += (_, e) => { if (_pointer == e.Pointer.PointerId) StopDrag(); };
         Overlay.PointerCaptureLost += (_, _) => StopDrag();
         Overlay.PointerCanceled += (_, _) => StopDrag();
-        Overlay.PointerWheelChanged += Wheel;
+        PointerWheelChanged += Wheel;
     }
 
     private static bool Down(VirtualKey key) =>

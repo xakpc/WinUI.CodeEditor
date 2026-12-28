@@ -3,7 +3,10 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Xakpc.WinUI.CodeEditor.Controls"
-    IsTabStop="True" FontSize="13" UseSystemFocusVisuals="False">
+    IsTabStop="True"
+    UseSystemFocusVisuals="True"
+    BorderThickness="{ThemeResource TextControlBorderThemeThickness}"
+    CornerRadius="{ThemeResource ControlCornerRadius}">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -11,13 +14,40 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid ColumnDefinitions="*,Auto" RowDefinitions="*,Auto" Background="{ThemeResource CodeEditorBackgroundBrush}">
-        <Grid x:Name="Viewport">
-            <local:CursorCanvas x:Name="Overlay" Background="Transparent">
-                <Rectangle x:Name="Caret" Width="2" Opacity="0" IsHitTestVisible="False" />
-            </local:CursorCanvas>
+    <Border x:Name="RootBorder"
+            BorderThickness="{x:Bind BorderThickness, Mode=OneWay}"
+            CornerRadius="{x:Bind CornerRadius, Mode=OneWay}"
+            Padding="{x:Bind Padding, Mode=OneWay}">
+        <Grid x:Name="RootGrid">
+            <Grid x:Name="ThemeProbes" Width="0" Height="0" Opacity="0" IsHitTestVisible="False">
+                <Border x:Name="DarkSurfaceProbe"
+                        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                        BorderBrush="{ThemeResource SolidBackgroundFillColorSecondaryBrush}" />
+                <Border x:Name="LightSurfaceProbe"
+                        Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
+                        BorderBrush="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" />
+                <Border x:Name="ChromeProbe"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <Border x:Name="ControlProbe"
+                        Background="{ThemeResource ControlFillColorDisabledBrush}"
+                        BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                <Border x:Name="AccentProbe"
+                        Background="{ThemeResource AccentFillColorSelectedTextBackgroundBrush}" />
+                <TextBlock x:Name="PrimaryProbe" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                <TextBlock x:Name="SecondaryProbe" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="TertiaryProbe" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                <TextBlock x:Name="DisabledProbe" Foreground="{ThemeResource TextFillColorDisabledBrush}" />
+            </Grid>
+            <Grid x:Name="Viewport">
+                <local:CursorCanvas x:Name="Overlay" Background="Transparent">
+                    <Rectangle x:Name="Caret" Width="2" Opacity="0" IsHitTestVisible="False" />
+                </local:CursorCanvas>
+            </Grid>
+            <ScrollBar x:Name="Vertical" Orientation="Vertical" HorizontalAlignment="Right"
+                       IndicatorMode="MouseIndicator" Visibility="Collapsed" IsTabStop="False" />
+            <ScrollBar x:Name="Horizontal" Orientation="Horizontal" VerticalAlignment="Bottom"
+                       IndicatorMode="MouseIndicator" Visibility="Collapsed" IsTabStop="False" />
         </Grid>
-        <ScrollBar x:Name="Vertical" Grid.Column="1" Orientation="Vertical" Visibility="Visible" IsTabStop="False" />
-        <ScrollBar x:Name="Horizontal" Grid.Row="1" Orientation="Horizontal" IsTabStop="False" />
-    </Grid>
+    </Border>
 </UserControl>

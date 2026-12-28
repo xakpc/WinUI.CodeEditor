@@ -6,7 +6,8 @@
         <ResourceDictionary Source="ms-appx:///Xakpc.WinUI.CodeEditor/Themes/SyntaxColors.xaml" />
     </ResourceDictionary.MergedDictionaries>
     <Style TargetType="code:CodeEditorControl">
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{StaticResource CodeEditorFontSize}" />
         <Setter Property="IsTabStop" Value="True" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
     </Style>
 </ResourceDictionary>

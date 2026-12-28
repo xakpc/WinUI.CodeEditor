@@ -23,13 +23,15 @@ public sealed partial class CodeEditorControl
     {
         long timestamp = Stopwatch.GetTimestamp();
         int count = LineCount;
-        int first = _doc.PositionAt(delta.Offset).Line;
-        int last = _doc.PositionAt(delta.Offset + delta.RemoveLength).Line;
-        UpdateWidths(first, last, false, remove: true);
-        _doc.ApplyDelta(delta.Offset, delta.RemoveLength, delta.InsertText);
-        _doc.Anchor = _doc.PositionAt(delta.Anchor);
-        _doc.Caret = _doc.PositionAt(delta.Caret);
-        CommitEdit(first, last, LineCount - count, timestamp);
+        var start = _doc.PositionAt(delta.Offset);
+        var end = delta.RemoveLength == 0 ? start : _doc.PositionAt(delta.Offset + delta.RemoveLength);
+        UpdateWidths(start.Line, end.Line, false, remove: true);
+        if (delta.RemoveLength > 0) _doc.DeleteRange(start, end);
+        if (delta.InsertText.Length > 0) _doc.InsertText(start, delta.InsertText);
+        var caret = _doc.PositionAt(delta.Caret);
+        _doc.Caret = caret;
+        _doc.Anchor = delta.Anchor == delta.Caret ? caret : _doc.PositionAt(delta.Anchor);
+        CommitEdit(start.Line, end.Line, LineCount - count, timestamp);
     }
 
     /// <summary>Selects the entire document.</summary>

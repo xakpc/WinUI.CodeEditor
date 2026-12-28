@@ -5,20 +5,21 @@
 
     <!-- Bundled Hack v3.003 monospace code font (MIT / Bitstream Vera; see Assets/Fonts/Hack-LICENSE.md) -->
     <FontFamily x:Key="CodeEditorFontFamily">ms-appx:///Xakpc.WinUI.CodeEditor/Assets/Fonts/Hack-Regular.ttf#Hack, Cascadia Mono, Consolas</FontFamily>
-    <x:Double x:Key="CodeEditorFontSize">13</x:Double>
+    <x:Double x:Key="CodeEditorFontSize">14</x:Double>
 
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
-            <!-- Editor surfaces -->
-            <SolidColorBrush x:Key="CodeEditorBackgroundBrush" Color="#1E1E1E" />
-            <SolidColorBrush x:Key="CodeEditorGutterBackgroundBrush" Color="#1E1E1E" />
-            <SolidColorBrush x:Key="CodeEditorGutterForegroundBrush" Color="#858585" />
-            <SolidColorBrush x:Key="CodeEditorGutterActiveForegroundBrush" Color="#C6C6C6" />
-            <SolidColorBrush x:Key="CodeEditorGutterDividerBrush" Color="#2B2B2B" />
-            <SolidColorBrush x:Key="CodeEditorCaretBrush" Color="#AEAFAD" />
-            <SolidColorBrush x:Key="CodeEditorCurrentLineBrush" Color="#1CFFFFFF" />
-            <SolidColorBrush x:Key="CodeEditorSelectionBrush" Color="#44264F78" />
-            <!-- Syntax (VS Code Dark+) -->
+            <!-- Editor surfaces (WinUI 3 system theme and Windows accent) -->
+            <SolidColorBrush x:Key="CodeEditorBackgroundBrush" Color="{ThemeResource SolidBackgroundFillColorBase}" />
+            <SolidColorBrush x:Key="CodeEditorBorderBrush" Color="{ThemeResource ControlStrokeColorDefault}" />
+            <SolidColorBrush x:Key="CodeEditorGutterBackgroundBrush" Color="{ThemeResource SolidBackgroundFillColorSecondary}" />
+            <SolidColorBrush x:Key="CodeEditorGutterForegroundBrush" Color="{ThemeResource TextFillColorTertiary}" />
+            <SolidColorBrush x:Key="CodeEditorGutterActiveForegroundBrush" Color="{ThemeResource TextFillColorPrimary}" />
+            <SolidColorBrush x:Key="CodeEditorGutterDividerBrush" Color="{ThemeResource DividerStrokeColorDefault}" />
+            <SolidColorBrush x:Key="CodeEditorCaretBrush" Color="{ThemeResource TextFillColorPrimary}" />
+            <SolidColorBrush x:Key="CodeEditorCurrentLineBrush" Color="{ThemeResource SubtleFillColorSecondary}" />
+            <SolidColorBrush x:Key="CodeEditorSelectionBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.38" />
+            <!-- Syntax (semantic Dark palette aligned to system text brushes) -->
             <SolidColorBrush x:Key="SyntaxKeywordBrush" Color="#569CD6" />
             <SolidColorBrush x:Key="SyntaxControlKeywordBrush" Color="#C586C0" />
             <SolidColorBrush x:Key="SyntaxTypeBrush" Color="#4EC9B0" />
@@ -26,24 +27,25 @@
             <SolidColorBrush x:Key="SyntaxVariableBrush" Color="#9CDCFE" />
             <SolidColorBrush x:Key="SyntaxStringBrush" Color="#CE9178" />
             <SolidColorBrush x:Key="SyntaxNumberBrush" Color="#B5CEA8" />
-            <SolidColorBrush x:Key="SyntaxCommentBrush" Color="#6A9955" />
-            <SolidColorBrush x:Key="SyntaxPreprocessorBrush" Color="#9B9B9B" />
+            <SolidColorBrush x:Key="SyntaxCommentBrush" Color="{ThemeResource TextFillColorTertiary}" />
+            <SolidColorBrush x:Key="SyntaxPreprocessorBrush" Color="{ThemeResource TextFillColorSecondary}" />
             <SolidColorBrush x:Key="SyntaxTagBrush" Color="#569CD6" />
             <SolidColorBrush x:Key="SyntaxAttributeBrush" Color="#9CDCFE" />
-            <SolidColorBrush x:Key="SyntaxTextBrush" Color="#D4D4D4" />
+            <SolidColorBrush x:Key="SyntaxTextBrush" Color="{ThemeResource TextFillColorPrimary}" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Light">
-            <!-- Editor surfaces -->
-            <SolidColorBrush x:Key="CodeEditorBackgroundBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="CodeEditorGutterBackgroundBrush" Color="#F8F8F8" />
-            <SolidColorBrush x:Key="CodeEditorGutterForegroundBrush" Color="#6E7681" />
-            <SolidColorBrush x:Key="CodeEditorGutterActiveForegroundBrush" Color="#1F2328" />
-            <SolidColorBrush x:Key="CodeEditorGutterDividerBrush" Color="#E5E5E5" />
-            <SolidColorBrush x:Key="CodeEditorCaretBrush" Color="#1F2328" />
-            <SolidColorBrush x:Key="CodeEditorCurrentLineBrush" Color="#29000000" />
-            <SolidColorBrush x:Key="CodeEditorSelectionBrush" Color="#55ADD6FF" />
-            <!-- Syntax (VS Code Light+) -->
+            <!-- Editor surfaces (WinUI 3 system theme and Windows accent) -->
+            <SolidColorBrush x:Key="CodeEditorBackgroundBrush" Color="{ThemeResource SolidBackgroundFillColorQuarternary}" />
+            <SolidColorBrush x:Key="CodeEditorBorderBrush" Color="{ThemeResource ControlStrokeColorDefault}" />
+            <SolidColorBrush x:Key="CodeEditorGutterBackgroundBrush" Color="{ThemeResource SolidBackgroundFillColorTertiary}" />
+            <SolidColorBrush x:Key="CodeEditorGutterForegroundBrush" Color="{ThemeResource TextFillColorTertiary}" />
+            <SolidColorBrush x:Key="CodeEditorGutterActiveForegroundBrush" Color="{ThemeResource TextFillColorPrimary}" />
+            <SolidColorBrush x:Key="CodeEditorGutterDividerBrush" Color="{ThemeResource DividerStrokeColorDefault}" />
+            <SolidColorBrush x:Key="CodeEditorCaretBrush" Color="{ThemeResource TextFillColorPrimary}" />
+            <SolidColorBrush x:Key="CodeEditorCurrentLineBrush" Color="{ThemeResource SubtleFillColorSecondary}" />
+            <SolidColorBrush x:Key="CodeEditorSelectionBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.28" />
+            <!-- Syntax (semantic Light palette aligned to system text brushes) -->
             <SolidColorBrush x:Key="SyntaxKeywordBrush" Color="#0000FF" />
             <SolidColorBrush x:Key="SyntaxControlKeywordBrush" Color="#AF00DB" />
             <SolidColorBrush x:Key="SyntaxTypeBrush" Color="#267F99" />
@@ -51,22 +53,23 @@
             <SolidColorBrush x:Key="SyntaxVariableBrush" Color="#001080" />
             <SolidColorBrush x:Key="SyntaxStringBrush" Color="#A31515" />
             <SolidColorBrush x:Key="SyntaxNumberBrush" Color="#098658" />
-            <SolidColorBrush x:Key="SyntaxCommentBrush" Color="#008000" />
-            <SolidColorBrush x:Key="SyntaxPreprocessorBrush" Color="#808080" />
+            <SolidColorBrush x:Key="SyntaxCommentBrush" Color="{ThemeResource TextFillColorSecondary}" />
+            <SolidColorBrush x:Key="SyntaxPreprocessorBrush" Color="{ThemeResource TextFillColorSecondary}" />
             <SolidColorBrush x:Key="SyntaxTagBrush" Color="#800000" />
             <SolidColorBrush x:Key="SyntaxAttributeBrush" Color="#E50000" />
-            <SolidColorBrush x:Key="SyntaxTextBrush" Color="#1F2328" />
+            <SolidColorBrush x:Key="SyntaxTextBrush" Color="{ThemeResource TextFillColorPrimary}" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="CodeEditorBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="CodeEditorBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="CodeEditorGutterBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="CodeEditorGutterForegroundBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
             <SolidColorBrush x:Key="CodeEditorGutterActiveForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="CodeEditorGutterDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="CodeEditorCaretBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="CodeEditorCurrentLineBrush" Color="Transparent" />
-            <SolidColorBrush x:Key="CodeEditorSelectionBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="CodeEditorSelectionBrush" Color="{ThemeResource SystemColorHighlightColor}" Opacity="0.45" />
             <SolidColorBrush x:Key="SyntaxKeywordBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="SyntaxControlKeywordBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="SyntaxTypeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
