@@ -18,11 +18,22 @@ Reference the `Xakpc.WinUI.CodeEditor` package. Add the controls namespace to yo
 ```csharp
 using Xakpc.WinUI.CodeEditor.Syntax;
 
-Editor.Language = SyntaxLanguage.CSharp;
-Editor.LoadText("var answer = 42;\r\n");
+Editor.LoadText("# Field notes\r\n\r\n- [ ] Observe **Vega**");
 ```
 
+New editors use `SyntaxLanguage.Markdown`. The editor colors headings, lists, quotes, emphasis, links, and code. It keeps the Markdown source editable. To disable highlighting, set `Editor.Language = SyntaxLanguage.Plain`.
+
+When opening a file, set `Editor.Language = SyntaxLexer.Detect(path)` before loading its text. The detector recognizes `.md`, `.markdown`, `.mdown`, and `.mkd` as Markdown. Unknown extensions use plain text.
+
 Use `GetText()` to read current text. The bindable `Text` property updates 150 ms after the last edit. `LoadText` detects LF or CRLF and resets history. Selection coordinates use zero-based lines and UTF-16 offsets. Set `Highlighter` to an `ISyntaxHighlighter` to override the built-in grammar.
+
+## Explore the Playground
+
+The Playground opens on a gallery of five demos and 15 language samples. Workbench starts with a Markdown sample unless you choose another language from the gallery. Press `Ctrl+F` to search by name, file extension, or feature. Use `Alt+Left` to go back. Workbench keeps your edits while you visit other pages. Choosing a different language loads its sample and clears the previous document.
+
+Each demo has a **View source** button for its XAML and C# files. Select a file and use **Copy code** to copy its contents. **Settings** changes the app theme for the current session. Workbench also has an independent theme preview.
+
+The layout takes inspiration from [Microsoft's WinUI Gallery](https://github.com/microsoft/WinUI-Gallery).
 
 ## Build and test
 

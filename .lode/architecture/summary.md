@@ -26,7 +26,8 @@ flowchart LR
 - `Xakpc.WinUI.CodeEditor/Core/TextPosition.cs` - Zero-based `(Line, Col)` value type.
 - `Xakpc.WinUI.CodeEditor/Core/EditorDocument.cs` - Pure-C# line buffer, selection state, and range edits.
 - `Xakpc.WinUI.CodeEditor/Core/EditHistory.cs` - Delta undo and redo journal with a reusable `char[]` arena.
-- `Xakpc.WinUI.CodeEditor/Syntax/SyntaxLexer.cs` - Stateful 14-language lexical highlighter with no external dependencies.
+- `Xakpc.WinUI.CodeEditor/Syntax/SyntaxLexer.cs` - SIMD-accelerated stateful 15-language lexical highlighter and state-only scanner with no external dependencies.
+- `Xakpc.WinUI.CodeEditor/Syntax/SyntaxGrammars.cs` - Lock-free grammar tables, static ASCII dispatch tables, and bitmask-filtered `FrozenDictionary` keyword maps.
 - `Xakpc.WinUI.CodeEditor/Controls/CursorCanvas.cs` - `Canvas` subclass that scopes `ProtectedCursor` to the editor area.
 - `Xakpc.WinUI.CodeEditor/Themes/SyntaxColors.xaml` - Dark, Light, and HighContrast brush resources.
 - `Xakpc.WinUI.CodeEditor/Assets/Fonts/` - Bundled Hack v3.003 fonts (`Regular`, `Bold`, `Italic`, `BoldItalic`).
@@ -59,7 +60,7 @@ editor.LoadText(initialText);
 
 1. **Rendering backend**. [CodeEditorControl](editor-control.md) uses one Win2D surface. The renderer uses opaque colors, cached layouts and a separate XAML caret. See [verification](verification.md) for the release checks.
 2. **Surface and v1 editing rules**:
-   - Draw an opaque editor surface by default so DirectWrite ClearType renders cleanly.
+   - Draw an opaque Fluent system surface by default so DirectWrite ClearType renders cleanly, and switch automatically to Grayscale antialiasing when a host supplies a translucent or transparent surface.
    - Support whole-line Cut and Copy when `Ctrl+X` or `Ctrl+C` runs with an empty selection.
    - Preserve original `\r\n` or `\n` line endings on load and export.
    - Defer host decoration ranges (search matches and squiggles) to Stage 4.

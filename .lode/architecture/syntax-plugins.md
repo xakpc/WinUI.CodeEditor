@@ -4,27 +4,40 @@ Syntax highlighting runs at render time, operates per line, and supports pluggab
 
 Related: [summary.md](summary.md), [rendering-prior-art.md](rendering-prior-art.md), [../practices.md](../practices.md).
 
-## Current Built-In Lexer (`Syntax/SyntaxLexer.cs`)
+## Current Built-In Lexer (`Syntax/SyntaxLexer.cs`, `Syntax/SyntaxGrammars.cs`)
 
-- **Dependencies**: Zero external dependencies and Native AOT safe. Uses hand-written character scanners with no `RegexOptions.Compiled`.
-- **Languages (14)**: `Plain`, `CSharp`, `JavaScript`, `Java`, `Cpp`, `Go`, `Rust`, `Python`, `Xml`, `Json`, `Yaml`, `Sql`, `PowerShell`, and `Shell`.
+- **Dependencies**: Zero external dependencies and Native AOT safe. Uses lock-free grammar tables, static ASCII dispatch tables, SIMD `SearchValues<char>` / `IndexOfAny` scanners, and no `RegexOptions.Compiled`.
+- The 15 values of `SyntaxLanguage` are `Plain`, `CSharp`, `JavaScript`, `Java`, `Cpp`, `Go`, `Rust`, `Python`, `Xml`, `Json`, `Yaml`, `Sql`, `PowerShell`, `Shell`, and `Markdown`. Append new values to keep the numeric values stable.
 - **Detection**: `SyntaxLexer.Detect(filePath)` maps filenames (`Dockerfile`, `Makefile`) and file extensions to `SyntaxLanguage`.
-- **Cross-line state**: Carries `LexState` across lines for block comments (`/* */`, `<# #>`), verbatim and raw C# strings, template strings, Python triple quotes, and XML comments or tags.
+- **Cross-line state**: Carries packed `int` state across lines for block comments (`/* */`, nested Rust `/* /* */ */`, PowerShell `<# #>`), verbatim and raw strings (C# `$$"""`, Rust `r#"..."#` / `br##"..."##`), template strings, Python triple quotes with escape handling, XML comments/tags/CDATA, and Markdown fences.
+- **State-only fast path**: `SyntaxLexer.ScanLineState(line, language, stateIn)` computes the exact end-of-line state without token emission. Stateless grammars (`Plain`, `Json`, `Yaml`, `Shell`) return `0` in O(1); stateful grammars jump between delimiter triggers via SIMD `IndexOfAny`.
+- **Window clipping**: `BuiltInSyntaxHighlighter.TokenizeWindow` emits only tokens overlapping `[clipStart, clipEnd)` and stops scanning at `clipEnd` for lines above `TextMetrics.WindowThreshold`.
+- **Keyword lookup**: Combines control and normal keywords in one `FrozenDictionary<string, TokenClass>` per grammar, prefiltered by 64-bit length and ASCII first-character bitmasks so most identifiers skip hashing.
 - **Tokens**: `SyntaxToken(int Start, int Length, TokenClass Class)` covers colored spans; uncovered characters render as `TokenClass.Text`.
 - **Token classes (12)**: `Text`, `Keyword`, `ControlKeyword`, `Type`, `Method`, `Variable`, `String`, `Number`, `Comment`, `Preprocessor`, `Tag`, and `Attribute`.
 
 ```csharp
-// Current implemented API in Syntax/SyntaxLexer.cs:
-SyntaxLanguage lang = SyntaxLexer.Detect("Program.cs");
+SyntaxLanguage lang = SyntaxLexer.Detect("README.md");
 List<SyntaxToken>[] allTokens = SyntaxLexer.Tokenize(document.Lines, lang);
+int nextState = SyntaxLexer.ScanLineState(document.Lines[0], lang, 0);
 ```
+
+## Markdown
+
+The [control](editor-control.md) starts with Markdown. `Detect` selects Markdown for `.md`, `.markdown`, `.mdown`, and `.mkd`. It returns `Plain` for an unknown file type.
+
+`Syntax/MarkdownLexer.cs` uses the existing token colors. It identifies headings that start with a number sign, quotes, list markers, task boxes, rules, emphasis, links, images, and code. It gives code in a fenced block one color. It does not parse the language inside the block.
+
+Markdown uses one signed integer for the line state. Zero means normal text. A positive value counts backticks. A negative value counts tildes. A closing fence must use the same character and at least the opening length. Only white space can follow it. The full length lets the cache detect an edit that changes which fence closes the block.
 
 ## Theme Palette (`Themes/SyntaxColors.xaml`)
 
-`Themes/SyntaxColors.xaml` defines a standalone `ResourceDictionary` with `Dark` (VS Code Dark+), `Light` (VS Code Light+), and `HighContrast` (system accessibility colors) `ThemeDictionaries`:
+`Themes/SyntaxColors.xaml` defines a standalone `ResourceDictionary` with `Dark`, `Light`, and `HighContrast` `ThemeDictionaries`:
 
-- Syntax keys: `Syntax{Keyword,ControlKeyword,Type,Method,Variable,String,Number,Comment,Preprocessor,Tag,Attribute,Text}Brush`.
-- The editor surface, selection, current line, caret, and gutter use named brushes. `Generic.xaml` merges the dictionary for the default style.
+- Editor surfaces, border, divider, caret, current line, and gutter use WinUI 3 system theme resources (`SolidBackgroundFillColor*`, `ControlStrokeColorDefault`, `DividerStrokeColorDefault`, `TextFillColor*`, `SubtleFillColorSecondary`) in `Dark` and `Light`, and system accessibility colors in `HighContrast`.
+- `CodeEditorSelectionBrush` uses `SystemAccentColor` (`AccentFillColorSelectedTextBackgroundBrush` at runtime) with translucent opacity in `Dark` and `Light`, and `SystemColorHighlightColor` in `HighContrast`.
+- Syntax keys: `Syntax{Keyword,ControlKeyword,Type,Method,Variable,String,Number,Comment,Preprocessor,Tag,Attribute,Text}Brush`. `SyntaxTextBrush`, `SyntaxCommentBrush`, and `SyntaxPreprocessorBrush` align to system text colors; the other token classes use semantic Dark and Light colors and system text colors in `HighContrast`.
+- `Generic.xaml` merges `SyntaxColors.xaml` for the default style. Host apps can override any named brush in control resources or application resources.
 
 ## Syntax Plugin Contract (`ISyntaxHighlighter`)
 
@@ -63,6 +76,7 @@ flowchart LR
 
 - **Why pass `lineIndex`**: Passing one `int` costs almost nothing and enables line-0 rules (shebang `#!`, YAML frontmatter `---`) and AST-backed plugins (Tree-sitter, Roslyn) without breaking the interface later.
 - **Why `int` state**: Complex grammars such as TextMate can intern rule stacks to `int` IDs inside an external adapter package (`Xakpc.WinUI.CodeEditor.TextMate`) without forcing object allocations on simple lexers.
-- **Packed state**. `SyntaxLexer.TokenizeLine` stores the mode in bits 0 to 7, the raw quote count in bits 8 to 15, and the triple delimiter in bits 16 to 31. It clears unused bits.
-- **Invalidation**. `SyntaxStateCache` compares the last changed line with the matching old line. It shifts built-in states when lines move. It invalidates the suffix for custom plugins because the line index can change the result.
+- **Packed state**. For code and XML, `SyntaxLexer.TokenizeLine` and `SyntaxLexer.ScanLineState` store the mode in bits 0 to 7, the raw delimiter count or nested block-comment depth in bits 8 to 15, and the triple quote character in bits 16 to 31. Unused bits stay clear so equivalent states converge.
+- **Invalidation**. `SyntaxStateCache` uses `SyntaxLexer.ScanLineState` directly for built-in grammars and `Array.Clear` for stateless grammars. It compares the last changed line with the matching old line, shifts built-in states when lines move, and invalidates the suffix for custom plugins because the line index can change the result.
+- **Parity invariant**: `ScanLineState` must match `TokenizeLine` for every language, line, and input state. Automated fuzz tests in `tests/SyntaxLexerTests.cs` verify state parity, non-overlapping bounds, and window-clipping parity across all 15 languages.
 - **Out-of-scope packages**: Keep TextMate (`TextMateSharp`) and Tree-sitter adapters in separate optional NuGet packages outside v1 core scope.

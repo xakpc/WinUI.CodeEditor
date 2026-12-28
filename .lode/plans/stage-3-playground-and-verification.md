@@ -8,21 +8,24 @@ Related: [roadmap.md](roadmap.md), [stage-2-editor-control-mvp.md](stage-2-edito
 
 ```mermaid
 flowchart TD
-    Window["MainWindow (MicaBackdrop and TitleBar)"] --> Shell["MainPage (NavigationView, {x:Bind} only)"]
+    Window["MainWindow (MicaBackdrop)"] --> Shell["MainPage (TitleBar and NavigationView)"]
+    Shell --> Home["HomePage (demo and language cards)"]
+    Shell --> Settings["App theme"]
     Shell --> P1["Demos/WorkbenchPage — Full Editor, Settings, Live Perf HUD"]
     Shell --> P2["Demos/StressBenchPage — 50k Lines, 100k-Char Line, Block Comments"]
     Shell --> P3["Demos/CustomPluginPage — Live Custom ISyntaxHighlighter Demo"]
     Shell --> P4["Demos/MultiInstancePage — Split View and TabView Unload/Reload"]
     Shell --> P5["Demos/EdgeCasesPage — Unicode/ZWJ, CRLF/LF, Smart Home, Whole-Line Cut"]
+    Shell --> P6["Demos/CustomizationPage (Planned) — Themes, Brushes, Translucent Surface, Fonts, Frame"]
 ```
 
-## Five Interactive Demo Pages
+## Interactive Demo Pages
 
-### 1. `Demos/WorkbenchPage.xaml` (Default Landing Page)
+### 1. `Demos/WorkbenchPage.xaml` (Language Samples)
 Interactive editor workbench for daily feature and visual checks:
 - **Top command bar**:
   - `Language` picker covering all 14 `SyntaxLanguage` values with curated code samples.
-  - `Theme` switch (`System`, `Dark`, `Light`, `HighContrast` preview).
+  - Use the app theme or select a dark, light, or high contrast preview.
   - Controls for `FontSize` (`10..28`), `TabSize` (`2`, `4`, `8`), `InsertSpaces`, `ShowLineNumbers`, `HighlightCurrentLine`, and `IsReadOnly`.
   - Undo and Redo buttons bound to live `CanUndo` and `CanRedo` via `{x:Bind}`.
 - **Center**: `CodeEditorControl` with opaque surface framed cleanly inside WinUI 3 Mica chrome (4 px / 8 px / 16 px grid).
@@ -86,6 +89,14 @@ Preloaded fixtures for subtle editing edge cases:
 - **Mixed tabs and spaces**: Live readout showing `Col` vs `VisualCol` while moving Up and Down to verify sticky visual column behavior.
 - **CRLF vs LF verifier**: Loads explicit `\r\n` and `\n` documents, allows edits and undo/redo, and displays escaped line endings from `GetText()`.
 - **Ergonomics sandbox**: Interactive prompts covering Smart `Home`, `Tab`/`Shift+Tab`, whole-line `Ctrl+C`/`Ctrl+X`, double-click word, triple-click line, gutter select, and drag edge auto-scroll.
+
+### 6. `Demos/CustomizationPage.xaml` (Planned — Brushes, Surfaces, and Styling Recipes)
+Shows host applications how to customize `CodeEditorControl` using WinUI 3 resources and control properties:
+- **System default**: Shows the opaque Fluent system surface (`SolidBackgroundFillColor*Brush`), Windows accent selection (`AccentFillColorSelectedTextBackgroundBrush` / `SystemAccentColor`), `ControlCornerRadius`, and `ControlStrokeColorDefaultBrush`.
+- **Translucent and Mica surfaces**: Shows `Background="Transparent"` and `{ThemeResource CardBackgroundFillColorDefaultBrush}` over `MicaBackdrop`, with automatic switching from `ClearType` to `Grayscale` antialiasing.
+- **Brush and theme overrides**: Shows overriding `CodeEditor*Brush` and `Syntax*Brush` keys in `CodeEditorControl.Resources` and `ThemeDictionaries` (for example, a custom accent selection or palette preset).
+- **Typography, frame, and state controls**: Interactive controls for `FontFamily`, `FontSize`, `Foreground`, `BorderBrush`, `BorderThickness`, `CornerRadius`, `Padding`, and `IsEnabled` (`TextFillColorDisabledBrush` / `ControlFillColorDisabledBrush`).
+- **Copyable XAML recipes**: Integrates with `SourceDialog` so users can inspect and copy the XAML and C# customization examples.
 
 ## Automated Desktop Test
 

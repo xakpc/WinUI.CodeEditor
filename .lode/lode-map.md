@@ -17,6 +17,7 @@ Hierarchical index of all memory files in `.lode/`. Read this file before you se
 - [architecture/syntax-plugins.md](architecture/syntax-plugins.md) - Built-in 14-language `SyntaxLexer`, theme brushes (`SyntaxColors.xaml`), and `ISyntaxHighlighter` contract.
 
 - [architecture/editor-control.md](architecture/editor-control.md) - Input, render cache, text sync, and resource lifetime.
+- [architecture/playground.md](architecture/playground.md) - Gallery navigation, sample selection, and source files.
 - [architecture/verification.md](architecture/verification.md) - Portable tests, Playground, desktop performance test, and package checks.
 
 ## Plans (`plans/`)

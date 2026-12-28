@@ -58,6 +58,7 @@ if (history.Undo() is EditDelta delta)
 - **Ordered selection**: `SelectionStart` is `min(Caret, Anchor)`, `SelectionEnd` is `max(Caret, Anchor)`, and `HasSelection` is `Caret != Anchor`.
 - **Incremental `MaxLineLength`**: `InsertText` and `DeleteRange` update `_maxLineLength` over touched lines only. A full scan runs lazily only when a longest line shrinks.
 - **In-place delta apply**: `ApplyDelta(offset, removeLength, insertText)` edits only the lines touched by an `EditDelta` without flattening the buffer.
+- **Block Fenwick offset index**: `EditorDocument` maintains a lazy 1-indexed Fenwick tree over 64-line block weights (`line.Length + 1`). Same-line edits update the tree in O(log B) time. Multi-line edits mark the index dirty for O(N) lazy rebuild on the next offset query. `TextLength()` runs in O(1), and `OffsetOf` / `PositionAt` run in O(log B + 64) time.
 
 ## EditHistory Contracts
 
@@ -73,7 +74,7 @@ if (history.Undo() is EditDelta delta)
 
 ## Rationale and Lessons Learned
 
-- **Arena memory bound**: Storing full document copies on each keystroke wastes memory and stalls large files. The `char[]` arena bounds retained undo text to `maxUndoChars` (`2,000,000` chars, about 4 MB) while keeping at least one undo entry.
-- **Scaling watchpoint**: `List<string>` with linear `OffsetOf` and `PositionAt` stays simple and fast up to about 50,000 to 100,000 lines. Add a prefix-sum index only if profiling shows offset lookup exceeds budget.
+- **Arena memory bound**: Storing full document copies on each keystroke wastes memory and stalls large files. The `char[]` arena bounds retained undo text to `maxUndoChars` (`2,000,000` chars, about 4 MB) while keeping at least one undo entry. `DropOldest` defers arena compaction until `EnsureUndo` or `EnforceMemoryBudget` needs space, and `IsSingleGrapheme` fast-paths single ASCII characters.
+- **Offset index scaling**: The 64-line block Fenwick tree keeps `OffsetOf` and `PositionAt` fast (sub-millisecond across 1,500 burst edits and undo/redo operations at line 25,000 of a 50,000-line file) without replacing `List<string>` line storage.
 - **Line endings**. Pass the source text directly to `SetText`. Early normalization loses the original CRLF setting. `GetText()` uses the stored setting unless the caller specifies a separator.
 - **Navigation**. `TextMetrics` maps UTF-16 offsets to tab stops. It uses text elements for movement. Backspace can remove a final combining mark. A window includes 64 extra columns on each side of a long line.
