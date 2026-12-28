@@ -259,8 +259,9 @@ public sealed class EditHistory(int maxDepth = 200, long coalesceMs = 600, int m
         _lastEditTime = 0;
     }
 
-    private static bool IsSingleGrapheme(ReadOnlySpan<char> span)
-        => !span.IsEmpty && StringInfo.GetNextTextElementLength(span) == span.Length;
+    private static bool IsSingleGrapheme(ReadOnlySpan<char> span) =>
+        (span.Length == 1 && span[0] < 128) ||
+        (!span.IsEmpty && StringInfo.GetNextTextElementLength(span) == span.Length);
 
     private void AppendUndo(ReadOnlySpan<char> chars)
     {
@@ -305,7 +306,7 @@ public sealed class EditHistory(int maxDepth = 200, long coalesceMs = 600, int m
         _undoTop = top;
     }
 
-    private void DropOldest(int count)
+    private void DropOldest(int count, bool compact = false)
     {
         if (count <= 0) return;
         if (count >= _editCount)
@@ -317,7 +318,7 @@ public sealed class EditHistory(int maxDepth = 200, long coalesceMs = 600, int m
 
         Array.Copy(_edits, count, _edits, 0, _editCount - count);
         _editCount -= count;
-        Compact();
+        if (compact) Compact();
     }
 
     private void EnforceMemoryBudget()
@@ -338,7 +339,7 @@ public sealed class EditHistory(int maxDepth = 200, long coalesceMs = 600, int m
 
         if (drop > 0)
         {
-            DropOldest(drop);
+            DropOldest(drop, compact: true);
         }
     }
 }

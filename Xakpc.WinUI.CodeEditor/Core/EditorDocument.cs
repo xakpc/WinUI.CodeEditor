@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Text;
 
 namespace Xakpc.WinUI.CodeEditor.Core;
@@ -16,9 +17,19 @@ namespace Xakpc.WinUI.CodeEditor.Core;
 /// </summary>
 public sealed class EditorDocument
 {
+    private const int BlockShift = 6;
+    private const int BlockSize = 1 << BlockShift; // 64 lines per block
+
     private readonly List<string> _lines = [string.Empty];
     private int _maxLineLength;
     private bool _maxLineLengthDirty = true;
+
+    // 1-indexed Fenwick tree over 64-line block weights (sum of line.Length + 1 per block).
+    private int[] _blockBit = [];
+    private int _blockCount;
+    private int _bitHighBit;
+    private int _totalChars = 1;
+    private bool _offsetIndexDirty = true;
 
     /// <summary>Line separator to use for export.</summary>
     public LineEnding LineEnding { get; set; }
@@ -125,6 +136,7 @@ public sealed class EditorDocument
         Version++;
         _maxLineLength = maxLen;
         _maxLineLengthDirty = false;
+        _offsetIndexDirty = true;
     }
 
     /// <summary>Exports the buffer with the detected or requested separators.</summary>
@@ -137,9 +149,8 @@ public sealed class EditorDocument
     /// <summary>Counts UTF-16 units including one per line break.</summary>
     public int TextLength()
     {
-        int len = _lines.Count - 1; // newlines
-        foreach (var l in _lines) len += l.Length;
-        return len;
+        EnsureOffsetIndex();
+        return _totalChars - 1;
     }
 
     /// <summary>Returns the ordered range with LF separators.</summary>
@@ -194,6 +205,7 @@ public sealed class EditorDocument
             _lines[pos.Line] = updated;
             newMax = updated.Length;
             end = new TextPosition(pos.Line, pos.Col + text.Length);
+            UpdateSingleLineLength(pos.Line, updated.Length - oldLen);
         }
         else
         {
@@ -214,6 +226,7 @@ public sealed class EditorDocument
 
             _lines.InsertRange(pos.Line + 1, inserted);
             end = new TextPosition(pos.Line + parts.Length - 1, parts[^1].Length);
+            _offsetIndexDirty = true;
         }
 
         Version++;
@@ -239,11 +252,17 @@ public sealed class EditorDocument
             }
         }
 
+        int oldStartLen = _lines[start.Line].Length;
         string merged = string.Concat(_lines[start.Line].AsSpan(0, start.Col), _lines[end.Line].AsSpan(end.Col));
         _lines[start.Line] = merged;
         if (end.Line > start.Line)
         {
             _lines.RemoveRange(start.Line + 1, end.Line - start.Line);
+            _offsetIndexDirty = true;
+        }
+        else
+        {
+            UpdateSingleLineLength(start.Line, merged.Length - oldStartLen);
         }
 
         Version++;
@@ -310,10 +329,20 @@ public sealed class EditorDocument
     public int OffsetOf(TextPosition pos)
     {
         pos = Clamp(pos);
+        if (pos.Line == 0) return pos.Col;
+
+        EnsureOffsetIndex();
+        int block = pos.Line >> BlockShift;
         int offset = 0;
-        for (int i = 0; i < pos.Line; i++)
+        for (int i = block; i > 0; i -= i & -i)
         {
-            offset += _lines[i].Length + 1;
+            offset += _blockBit[i];
+        }
+
+        int line = block << BlockShift;
+        for (; line < pos.Line; line++)
+        {
+            offset += _lines[line].Length + 1;
         }
         return offset + pos.Col;
     }
@@ -322,13 +351,84 @@ public sealed class EditorDocument
     public TextPosition PositionAt(int offset)
     {
         if (offset <= 0) return default;
-        for (int i = 0; i < _lines.Count; i++)
+
+        EnsureOffsetIndex();
+        if (offset >= _totalChars - 1) return EndPosition();
+
+        int block = 0;
+        int sum = 0;
+        for (int step = _bitHighBit; step > 0; step >>= 1)
         {
-            int len = _lines[i].Length;
-            if (offset <= len) return new TextPosition(i, offset);
-            offset -= len + 1;
+            int next = block + step;
+            if (next < _blockCount && sum + _blockBit[next] <= offset)
+            {
+                block = next;
+                sum += _blockBit[next];
+            }
+        }
+
+        int rem = offset - sum;
+        int line = block << BlockShift;
+        int limit = Math.Min(_lines.Count, line + BlockSize);
+        for (; line < limit; line++)
+        {
+            int len = _lines[line].Length;
+            if (rem <= len) return new TextPosition(line, rem);
+            rem -= len + 1;
         }
         return EndPosition();
+    }
+
+    private void UpdateSingleLineLength(int line, int delta)
+    {
+        if (delta == 0 || _offsetIndexDirty) return;
+        _totalChars += delta;
+        int n = _blockCount;
+        for (int i = (line >> BlockShift) + 1; i <= n; i += i & -i)
+        {
+            _blockBit[i] += delta;
+        }
+    }
+
+    private void EnsureOffsetIndex()
+    {
+        if (!_offsetIndexDirty) return;
+
+        int lineCount = _lines.Count;
+        int blocks = (lineCount + BlockSize - 1) >> BlockShift;
+        if (_blockBit.Length < blocks + 1)
+        {
+            _blockBit = new int[blocks + 1];
+        }
+
+        int total = 0;
+        int line = 0;
+        for (int b = 1; b <= blocks; b++)
+        {
+            int blockEnd = Math.Min(lineCount, line + BlockSize);
+            int sum = 0;
+            for (; line < blockEnd; line++)
+            {
+                sum += _lines[line].Length + 1;
+            }
+            _blockBit[b] = sum;
+            total += sum;
+        }
+
+        // O(B) Fenwick tree construction from block sums.
+        for (int i = 1; i <= blocks; i++)
+        {
+            int parent = i + (i & -i);
+            if (parent <= blocks)
+            {
+                _blockBit[parent] += _blockBit[i];
+            }
+        }
+
+        _blockCount = blocks;
+        _bitHighBit = blocks > 0 ? 1 << BitOperations.Log2((uint)blocks) : 0;
+        _totalChars = total;
+        _offsetIndexDirty = false;
     }
 }
 
