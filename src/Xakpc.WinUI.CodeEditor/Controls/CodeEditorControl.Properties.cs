@@ -155,6 +155,18 @@ public sealed partial class CodeEditorControl
         set => SetValue(IsInputLockedProperty, value);
     }
 
+    /// <summary>Identifies the <see cref="IsContextMenuEnabled"/> dependency property.</summary>
+    public static readonly DependencyProperty IsContextMenuEnabledProperty = DependencyProperty.Register(
+        nameof(IsContextMenuEnabled), typeof(bool), typeof(CodeEditorControl),
+        new PropertyMetadata(true, OnContextMenuEnabledChanged));
+
+    /// <summary>Enables the built-in extensible right-click and Shift+F10 context menu. Defaults to true.</summary>
+    public bool IsContextMenuEnabled
+    {
+        get => GetValue(IsContextMenuEnabledProperty) is bool value ? value : true;
+        set => SetValue(IsContextMenuEnabledProperty, value);
+    }
+
     /// <summary>Identifies the <see cref="CaretPosition"/> dependency property.</summary>
     public static readonly DependencyProperty CaretPositionProperty = DependencyProperty.Register(
         nameof(CaretPosition), typeof(object), typeof(CodeEditorControl),
@@ -209,6 +221,15 @@ public sealed partial class CodeEditorControl
     /// <summary>True when redo is available.</summary>
     public bool CanRedo => _transaction is null && !IsReadOnly && !IsInputLocked && _history.CanRedo;
 
+    /// <summary>True when cutting the selection or current line is allowed.</summary>
+    public bool CanCut => !IsReadOnly && !IsInputLocked;
+
+    /// <summary>True when copying the selection or current line is allowed.</summary>
+    public bool CanCopy => !IsInputLocked;
+
+    /// <summary>True when pasting clipboard text is allowed and the clipboard contains text.</summary>
+    public bool CanPaste => !IsReadOnly && !IsInputLocked && HasClipboardText();
+
     /// <summary>Raised after a load, edit, history operation or change in line endings.</summary>
     public event EventHandler? TextChanged;
 
@@ -235,6 +256,12 @@ public sealed partial class CodeEditorControl
 
     /// <summary>Raised before clipboard text is inserted, allowing hosts to transform or cancel the paste.</summary>
     public event EventHandler<BeforePasteEventArgs>? BeforePaste;
+
+    /// <summary>
+    /// Raised before the editor opens its right-click or keyboard context menu, allowing hosts to add,
+    /// inspect, modify, or remove menu items across ordered groups.
+    /// </summary>
+    public event EventHandler<EditorContextMenuEventArgs>? ContextMenuOpening;
 
     private void SetExternalText(string value)
     {
@@ -320,8 +347,16 @@ public sealed partial class CodeEditorControl
         {
             editor.StopDrag();
             editor.DismissHover();
+            editor.CloseContextMenu();
         }
         editor.SyncGutterWidgets();
         editor.ResetBlink();
+    }
+
+    private static void OnContextMenuEnabledChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        var editor = (CodeEditorControl)sender;
+        if (!editor.IsContextMenuEnabled)
+            editor.CloseContextMenu();
     }
 }

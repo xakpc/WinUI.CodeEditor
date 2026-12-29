@@ -90,6 +90,7 @@ public sealed partial class CodeEditorControl : UserControl
             ResetBlink();
         };
         ConnectInput();
+        ConnectContextMenu();
     }
 
     /// <inheritdoc/>
@@ -140,6 +141,7 @@ public sealed partial class CodeEditorControl : UserControl
         _pendingHighSurrogate = null;
         StopDrag();
         DismissHover();
+        CloseContextMenu();
         _blink.Stop();
         _sync.Stop();
         _hoverTimer.Stop();
@@ -175,6 +177,7 @@ public sealed partial class CodeEditorControl : UserControl
         _loadStart = Stopwatch.GetTimestamp();
         _sync.Stop();
         DismissHover();
+        CloseContextMenu();
         _transaction = null;
         _pendingScrollLine = null;
         _pendingScrollZoneId = null;

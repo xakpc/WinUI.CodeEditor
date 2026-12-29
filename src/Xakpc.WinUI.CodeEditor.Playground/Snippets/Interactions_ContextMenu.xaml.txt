@@ -1,0 +1,6 @@
+<code:CodeEditorControl
+    x:Name="Editor"
+    Language="CSharp"
+    IsContextMenuEnabled="$(ContextMenuEnabled)"
+    IsReadOnly="$(ContextReadOnly)"
+    ContextMenuOpening="OnContextMenuOpening" />

@@ -1,0 +1,17 @@
+Editor.IsContextMenuEnabled = $(ContextMenuEnabled:lower);
+Editor.IsReadOnly = $(ContextReadOnly:lower);
+Editor.ContextMenuOpening += (sender, args) =>
+{
+    int line = args.Position.Line;
+    if (args.IsInGutter)
+    {
+        var toggleBp = new MenuFlyoutItem { Text = $"Toggle Breakpoint (Line {line + 1})" };
+        toggleBp.Click += (_, _) => ToggleBreakpoint(line);
+        args.AddItem(EditorContextMenuGroups.Primary, toggleBp);
+        return;
+    }
+
+    var inspect = new MenuFlyoutItem { Text = "Inspect Symbol", Icon = new SymbolIcon(Symbol.Find) };
+    inspect.Click += (_, _) => InspectAt(args.Position);
+    args.AddItem(EditorContextMenuGroups.Navigation, inspect);
+};

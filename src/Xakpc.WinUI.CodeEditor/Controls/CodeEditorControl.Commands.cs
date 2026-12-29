@@ -40,9 +40,32 @@ public sealed partial class CodeEditorControl
 
     private TextPosition AfterLine(int line) => line + 1 < LineCount ? new(line + 1, 0) : _doc.EndPosition();
 
+    /// <summary>Copies the active selection (or the current line when nothing is selected) to the clipboard.</summary>
+    public void Copy() => Copy(cut: false);
+
+    /// <summary>Cuts the active selection (or the current line when nothing is selected) to the clipboard.</summary>
+    public void Cut() => Copy(cut: true);
+
+    /// <summary>Pastes plain text from the clipboard at the current selection, raising <see cref="BeforePaste"/> first.</summary>
+    public void Paste() => PasteAsync();
+
+    internal static bool HasClipboardText()
+    {
+        try
+        {
+            var data = Clipboard.GetContent();
+            return data.Contains(StandardDataFormats.Text);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            return false;
+        }
+    }
+
     private void Copy(bool cut)
     {
-        if (cut && (IsReadOnly || IsInputLocked)) return;
+        if (IsInputLocked || (cut && IsReadOnly)) return;
         var start = SelectionStart;
         var end = SelectionEnd;
         string text;
@@ -69,7 +92,7 @@ public sealed partial class CodeEditorControl
         if (cut) ApplyUserRangeEdit(start, end, "", true);
     }
 
-    private async void Paste()
+    private async void PasteAsync()
     {
         if (IsReadOnly || IsInputLocked) return;
         int version = _doc.Version;

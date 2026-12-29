@@ -31,7 +31,8 @@ flowchart LR
 - `src/Xakpc.WinUI.CodeEditor/Core/WordWrapMetrics.cs` - Deterministic, grapheme-safe monospace wrap slicer.
 - `src/Xakpc.WinUI.CodeEditor/Core/LayoutProjection.cs` - Fenwick-tree vertical projection for lines, wrapped sub-rows, and View Zones with an O(1) fast path.
 - `src/Xakpc.WinUI.CodeEditor/Core/DocumentChangedEventArgs.cs` - Line-range mutation metadata for host incremental rescans.
-- `src/Xakpc.WinUI.CodeEditor/Extensions/` - Generic host extension models: `EditorDecorations.cs`, `GutterLanes.cs`, `ViewZone.cs`, and `EditorInteractionEvents.cs`.
+- `src/Xakpc.WinUI.CodeEditor/Core/ContextMenuModel.cs` - Pure-C# ordered group builder and separator collapser for context menus.
+- `src/Xakpc.WinUI.CodeEditor/Extensions/` - Generic host extension models: `EditorDecorations.cs`, `GutterLanes.cs`, `ViewZone.cs`, `EditorInteractionEvents.cs`, and `EditorContextMenu.cs`.
 - `src/Xakpc.WinUI.CodeEditor/Syntax/SyntaxLexer.cs` - [Syntax](syntax-plugins.md) for 15 languages and plain text. The lexer can calculate the line state without tokens. Markdown and Blood have separate scanners.
 - `src/Xakpc.WinUI.CodeEditor/Syntax/ISyntaxHighlighter.cs` - Per-line syntax plugin contract and optional `ISyntaxStylePalette`.
 - `src/Xakpc.WinUI.CodeEditor/Syntax/SyntaxGrammars.cs` - Lock-free grammar tables, static ASCII dispatch tables, and bitmask-filtered `FrozenDictionary` keyword maps.

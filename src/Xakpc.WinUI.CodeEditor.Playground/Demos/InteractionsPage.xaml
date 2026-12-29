@@ -77,5 +77,30 @@
                 <controls:ControlExampleSubstitution x:Name="SubTrimOnPaste" Key="TrimOnPaste" Value="True" />
             </controls:ControlExample.Substitutions>
         </controls:ControlExample>
+
+        <controls:ControlExample x:Name="ContextMenuExample" HeaderText="Extensible context menu (ContextMenuOpening &amp; gutter breakpoints)"
+                                 XamlSource="Interactions_ContextMenu.xaml.txt"
+                                 CSharpSource="Interactions_ContextMenu.cs.txt">
+            <code:CodeEditorControl x:Name="ContextMenuEditor" MinHeight="240"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    Language="CSharp" AutomationProperties.Name="Context menu editor" />
+            <controls:ControlExample.Options>
+                <StackPanel Spacing="12">
+                    <ToggleSwitch x:Name="ContextMenuEnabledToggle" Header="IsContextMenuEnabled" IsOn="True" />
+                    <ToggleSwitch x:Name="ContextReadOnlyToggle" Header="IsReadOnly (hides edit items)" IsOn="False" />
+                    <ToggleSwitch x:Name="CustomActionsToggle" Header="Add custom &amp; gutter actions" IsOn="True" />
+                    <TextBlock Style="{StaticResource SampleCaptionStyle}"
+                               Text="Right-click text, right-click the gutter to toggle breakpoints, or press Shift+F10." />
+                </StackPanel>
+            </controls:ControlExample.Options>
+            <controls:ControlExample.Output>
+                <TextBlock x:Name="ContextMenuOutput" Text="Right-click the editor text or gutter (or press Shift+F10)."
+                           TextWrapping="Wrap" Style="{StaticResource SampleCaptionStyle}" />
+            </controls:ControlExample.Output>
+            <controls:ControlExample.Substitutions>
+                <controls:ControlExampleSubstitution x:Name="SubContextMenuEnabled" Key="ContextMenuEnabled" Value="True" />
+                <controls:ControlExampleSubstitution x:Name="SubContextReadOnly" Key="ContextReadOnly" Value="False" />
+            </controls:ControlExample.Substitutions>
+        </controls:ControlExample>
     </StackPanel>
 </Page>

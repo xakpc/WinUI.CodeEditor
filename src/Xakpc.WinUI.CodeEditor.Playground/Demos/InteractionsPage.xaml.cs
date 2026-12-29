@@ -2,6 +2,7 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Controls;
 using Windows.System;
+using Windows.UI;
 using Xakpc.WinUI.CodeEditor.Core;
 using Xakpc.WinUI.CodeEditor.Extensions;
 
@@ -29,12 +30,37 @@ public sealed partial class InteractionsPage : Page
         "    return left + right;\n" +
         "}";
 
+    private const string ContextMenuSample =
+        "public sealed class OrderProcessor\n" +
+        "{\n" +
+        "    public decimal ComputeTotal(decimal subtotal, decimal taxRate)\n" +
+        "    {\n" +
+        "        decimal tax = subtotal * taxRate;\n" +
+        "        return subtotal + tax;\n" +
+        "    }\n" +
+        "}";
+
+    private readonly HashSet<int> _contextBreakpoints = [4];
+
     public InteractionsPage()
     {
         InitializeComponent();
         HoverEditor.LoadText(HoverSample);
         PointerEditor.LoadText(PointerSample);
         TransactionEditor.LoadText(TransactionSample);
+        ContextMenuEditor.LoadText(ContextMenuSample);
+
+        var breakpointLane = new MarkerGutterLane(20)
+        {
+            MarkerProvider = line => _contextBreakpoints.Contains(line)
+                ? new GutterMarker("●", Color.FromArgb(255, 229, 20, 0), FontSize: 12)
+                : null
+        };
+        ContextMenuEditor.SetGutterLanes(new GutterLane[]
+        {
+            breakpointLane,
+            new LineNumberGutterLane()
+        });
 
         HoverEnabledToggle.Toggled += (_, _) => ApplyHoverOptions();
         HoverDelayBox.SelectionChanged += (_, _) => ApplyHoverOptions();
@@ -52,8 +78,13 @@ public sealed partial class InteractionsPage : Page
         RunTransactionButton.Click += (_, _) => RunMultiEditTransaction();
         UndoButton.Click += (_, _) => TransactionEditor.Undo();
 
+        ContextMenuEnabledToggle.Toggled += (_, _) => ApplyContextMenuOptions();
+        ContextReadOnlyToggle.Toggled += (_, _) => ApplyContextMenuOptions();
+        ContextMenuEditor.ContextMenuOpening += OnContextMenuOpening;
+
         ApplyHoverOptions();
         ApplyPointerOptions();
+        ApplyContextMenuOptions();
     }
 
     private void ApplyHoverOptions()
@@ -145,6 +176,87 @@ public sealed partial class InteractionsPage : Page
     {
         TransactionOutput.Text =
             $"DocumentChanged: lines {args.FirstLine}..{args.OldEndLine}, delta {args.LineDelta:+#;-#;0}, wholeLoad={args.IsWholeDocumentLoad}";
+    }
+
+    private void ApplyContextMenuOptions()
+    {
+        ContextMenuEditor.IsContextMenuEnabled = ContextMenuEnabledToggle.IsOn;
+        ContextMenuEditor.IsReadOnly = ContextReadOnlyToggle.IsOn;
+        SubContextMenuEnabled.Value = ContextMenuEnabledToggle.IsOn;
+        SubContextReadOnly.Value = ContextReadOnlyToggle.IsOn;
+    }
+
+    private void OnContextMenuOpening(object? sender, EditorContextMenuEventArgs args)
+    {
+        string source = args.IsKeyboardInvoked ? "keyboard" : args.IsInGutter ? "gutter" : "text";
+        ContextMenuOutput.Text =
+            $"ContextMenuOpening ({source}): line {args.Position.Line + 1}, col {args.Position.Col + 1}, selection={args.HasSelection}";
+
+        if (!CustomActionsToggle.IsOn) return;
+
+        int line = args.Position.Line;
+        if (args.IsInGutter)
+        {
+            bool hasBp = _contextBreakpoints.Contains(line);
+            var toggleBp = new MenuFlyoutItem
+            {
+                Text = hasBp ? $"Remove Breakpoint (Line {line + 1})" : $"Add Breakpoint (Line {line + 1})",
+                Icon = new SymbolIcon(hasBp ? Symbol.Cancel : Symbol.Add)
+            };
+            toggleBp.Click += (_, _) =>
+            {
+                if (!_contextBreakpoints.Add(line)) _contextBreakpoints.Remove(line);
+                ContextMenuEditor.RefreshGutter();
+                ContextMenuOutput.Text = _contextBreakpoints.Contains(line)
+                    ? $"Breakpoint set on line {line + 1}."
+                    : $"Breakpoint removed from line {line + 1}.";
+            };
+            args.AddItem(EditorContextMenuGroups.Primary, toggleBp);
+
+            var clearAll = new MenuFlyoutItem
+            {
+                Text = "Clear All Breakpoints",
+                IsEnabled = _contextBreakpoints.Count > 0
+            };
+            clearAll.Click += (_, _) =>
+            {
+                _contextBreakpoints.Clear();
+                ContextMenuEditor.RefreshGutter();
+                ContextMenuOutput.Text = "Cleared all breakpoints.";
+            };
+            args.AddItem(EditorContextMenuGroups.Other, clearAll);
+            return;
+        }
+
+        string word = ExtractWord(args.LineText, args.Position.Col);
+        if (word.Length > 0)
+        {
+            var inspect = new MenuFlyoutItem
+            {
+                Text = $"Inspect '{word}'",
+                Icon = new SymbolIcon(Symbol.Find)
+            };
+            inspect.Click += (_, _) =>
+                ContextMenuOutput.Text = $"Inspected symbol '{word}' at line {line + 1}, col {args.Position.Col + 1}.";
+            args.AddItem(EditorContextMenuGroups.Navigation, inspect);
+        }
+
+        if (!ContextMenuEditor.IsReadOnly)
+        {
+            var duplicate = new MenuFlyoutItem
+            {
+                Text = "Duplicate Line",
+                Icon = new SymbolIcon(Symbol.Copy)
+            };
+            duplicate.Click += (_, _) =>
+            {
+                string current = ContextMenuEditor.GetLine(line);
+                var lineEnd = new TextPosition(line, current.Length);
+                ContextMenuEditor.ReplaceRange(lineEnd, lineEnd, "\n" + current);
+                ContextMenuOutput.Text = $"Duplicated line {line + 1}.";
+            };
+            args.AddItem(EditorContextMenuGroups.Format, duplicate);
+        }
     }
 
     private static string ExtractWord(string line, int col)
