@@ -21,6 +21,17 @@ flowchart TD
     Package --> Consumer
 ```
 
+## Windows platform selection
+
+The native [Playground](playground.md) uses one `project.assets.json` file for all Windows platforms. Its `RuntimeIdentifiers` list includes `win-x86`, `win-x64` and `win-arm64`. The single `RuntimeIdentifier` selects the build output. Keep both properties. If a restore includes only the active platform, a subsequent build for a different platform can fail with `NETSDK1047`.
+
+Use this check to change platforms without a second restore.
+
+```powershell
+dotnet restore src/Xakpc.WinUI.CodeEditor.Playground -p:Platform=ARM64
+dotnet build src/Xakpc.WinUI.CodeEditor.Playground -c Debug -p:Platform=x64 --no-restore
+```
+
 ## Test Boundaries
 
 - The xUnit project in `tests/Editor.Tests.csproj` and the BenchmarkDotNet project in `benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks/` compile the same pure-C# core and syntax files as the library. Both are included in `Xakpc.WinUI.CodeEditor.slnx` and need no XAML runtime.
