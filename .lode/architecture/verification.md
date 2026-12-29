@@ -24,7 +24,7 @@ flowchart TD
 ## Test Boundaries
 
 - The xUnit project in `tests/Editor.Tests.csproj` and the BenchmarkDotNet project in `benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks/` compile the same pure-C# core and syntax files as the library. Both are included in `Xakpc.WinUI.CodeEditor.slnx` and need no XAML runtime.
-- The [Playground gallery](playground.md) opens on Home. The desktop test checks the default Markdown sample, the `.md` search result, and the change to Python. It also checks Back, Workbench history, and the source files for each demo.
+- The [Playground gallery](playground.md) opens on Home. The desktop test checks the default Markdown sample and the `.md` search result. It opens `.blood` and checks the sample text and language before it selects Python. It also checks Back, Workbench history and the source files for each demo.
 - Use Workbench for language and theme changes. Use Stress bench for large files. The custom plugin reads HTTP requests. Multiple editors tests separate histories and tab life. Edge cases shows UTF-16 columns and escaped separators.
 - Use PowerShell 7.4 or later on Windows for the desktop test. The script publishes an unpackaged Release x64 app with `EditorPerf=true`. The app starts the test only with `--editor-perf`. It writes a private report in a new directory under `.lode/tmp/`. The process must exit with code zero and the report must end with `PASS`.
 - The test measures five opens after one warm-up. It checks the median time from load to the end of the draw callback. It checks the 99th percentile for cached scroll and edits. Keep the viewport and DPI constant between tests.

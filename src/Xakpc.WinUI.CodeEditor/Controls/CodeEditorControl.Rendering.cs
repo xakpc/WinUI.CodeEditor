@@ -44,6 +44,7 @@ public sealed partial class CodeEditorControl
     private string? _sliceText;
     private int _sliceColumns, _sliceTabSize;
     private readonly Color[] _palette = new Color[12];
+    private int _builtInBrushOverrides;
     private Row?[] _rows = [];
     private readonly Dictionary<(int Line, int SubRow), Row> _wrappedRows = [];
     private readonly List<(int Line, int SubRow)> _evictWrappedKeys = [];
@@ -125,6 +126,8 @@ public sealed partial class CodeEditorControl
         _paletteIsDark = isDark;
         _paletteHighContrast = highContrast;
         bool enabled = IsEnabled;
+        // Host brushes and disabled text take precedence over built-in language colors.
+        _builtInBrushOverrides = enabled ? 0 : -1;
         string theme = highContrast ? "HighContrast" : isDark ? "Dark" : "Light";
         var syntaxDict = GetSyntaxThemeDictionary(theme);
 
@@ -157,7 +160,10 @@ public sealed partial class CodeEditorControl
 
             string key = $"Syntax{kind}Brush";
             if (TryFindHostBrush(theme, key, out var hostBrush))
+            {
+                _builtInBrushOverrides |= 1 << (int)kind;
                 return WithOpacity(hostBrush!.Color, hostBrush.Opacity);
+            }
 
             if (highContrast)
             {
@@ -962,6 +968,7 @@ public sealed partial class CodeEditorControl
         var layout = new CanvasTextLayout(sender, line.Substring(start, length), _format, 1_000_000, (float)_pitch);
 
         var customPalette = _lexer as ISyntaxStylePalette;
+        int overrides = _lexer is BuiltInSyntaxHighlighter ? _builtInBrushOverrides : 0;
         foreach (var token in _tokens)
         {
             int a = Math.Max(start, token.Start);
@@ -971,7 +978,7 @@ public sealed partial class CodeEditorControl
             int localStart = a - start;
             int localLen = b - a;
             Color color;
-            if (token.PaletteSlot != 0 && customPalette is not null &&
+            if (token.PaletteSlot != 0 && customPalette is not null && (overrides & (1 << (int)token.Class)) == 0 &&
                 customPalette.TryGetColor(token.PaletteSlot, _paletteIsDark, _paletteHighContrast, out uint argb))
             {
                 color = Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);

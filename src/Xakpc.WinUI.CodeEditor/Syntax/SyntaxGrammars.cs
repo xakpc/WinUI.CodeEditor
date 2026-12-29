@@ -179,7 +179,8 @@ internal static class SyntaxGrammars
         bool identifierHeuristics = true,
         bool digitSeparators = false,
         bool hasCrossLineState = true,
-        string? stateTriggerChars = null)
+        string? stateTriggerChars = null,
+        string? types = null)
     {
         var comparer = caseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var map = new Dictionary<string, TokenClass>(comparer);
@@ -217,6 +218,7 @@ internal static class SyntaxGrammars
         // Add normal keywords first so control keywords win any overlap (matching original order).
         AddWords(keywords, TokenClass.Keyword);
         AddWords(controlKeywords, TokenClass.ControlKeyword);
+        if (types is not null) AddWords(types, TokenClass.Type);
 
         return new Grammar
         {
@@ -346,6 +348,13 @@ internal static class SyntaxGrammars
             dollarVariables: true,
             identifierHeuristics: false,
             hasCrossLineState: false);
+
+        table[(int)SyntaxLanguage.Blood] = Build(
+            SyntaxLanguage.Blood,
+            "if else match loop while for in continue return break try catch defer errdefer provide",
+            "fn struct enum trait impl service layer bundle type test prop namespace pub priv mut move view linear shareable extern default dyn let const requires ensures needs fails where from is assert fail quote true false",
+            blockComments: false,
+            types: "bool str u8 u16 u32 u64 i8 i16 i32 i64 f16 f32 f64");
 
         return table;
     }

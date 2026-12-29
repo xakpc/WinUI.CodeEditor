@@ -69,6 +69,6 @@ flowchart LR
 
 ## Verification Strategy
 
-1. **Interactive Playground showcase (`Xakpc.WinUI.CodeEditor.Playground`)**: Run dedicated WinUI 3 demo pages covering all 14 languages, Dark/Light/HighContrast themes, 100%, 150%, and 200% DPI scaling, custom `ISyntaxHighlighter` plugins, split-view and `TabView` unload/reload cycles, and Unicode/CRLF/ergonomics edge cases.
+1. **Interactive Playground**. Check each [language sample](architecture/playground.md) in the native app. Check light, dark and high contrast themes at 100%, 150% and 200% scale. Test custom highlighters, split views, tab reloads, Unicode text and CRLF input.
 2. **Built-in Playground stress checks**: Measure 50,000-line open time (`<= 50 ms`), keystroke `CommitEdit` latency (`p99 <= 2.0 ms`), 100,000-character single minified lines, 120 Hz scroll frames, and synthetic edit/undo bursts inside Playground.
 3. **Release Native AOT gate**: Publish and launch `Xakpc.WinUI.CodeEditor.Playground` with `PublishAot=true` to verify zero trim warnings, zero `RhUnbox2` crashes, and clean runtime recovery. Keep `Core/` and `Syntax/` pure C# so logic remains isolated and easy to test.

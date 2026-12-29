@@ -125,6 +125,7 @@ internal static class Gallery
         new(SyntaxLanguage.PowerShell, "PowerShell", "Import.ps1", ">_", 0x295CB8),
         new(SyntaxLanguage.Shell, "Shell", "print.sh", "$", 0x09715D),
         new(SyntaxLanguage.Markdown, "Markdown", "README.md", "MD", 0x265D91),
+        new(SyntaxLanguage.Blood, "Blood", "catalog.blood", "B", 0xB00828),
         new(SyntaxLanguage.Plain, "Plain text", "notes.txt", "Aa", 0x536079)
     ];
 

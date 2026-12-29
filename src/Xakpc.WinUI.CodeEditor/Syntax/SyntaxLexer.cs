@@ -94,7 +94,9 @@ public enum SyntaxLanguage
     /// <summary>Shell grammar.</summary>
     Shell,
     /// <summary>Markdown grammar.</summary>
-    Markdown
+    Markdown,
+    /// <summary>Blood grammar.</summary>
+    Blood
 }
 
 /// <summary>
@@ -134,6 +136,7 @@ public static class SyntaxLexer
             ".ps1" or ".psm1" or ".psd1" => SyntaxLanguage.PowerShell,
             ".sh" or ".bash" or ".zsh" or ".cmd" or ".bat" => SyntaxLanguage.Shell,
             ".md" or ".markdown" or ".mdown" or ".mkd" => SyntaxLanguage.Markdown,
+            ".blood" => SyntaxLanguage.Blood,
             _ => SyntaxLanguage.Plain
         };
     }
@@ -157,6 +160,7 @@ public static class SyntaxLexer
     {
         if (language == SyntaxLanguage.Plain) return 0;
         if (language == SyntaxLanguage.Markdown) return MarkdownLexer.TokenizeLine(line, stateIn, tokens);
+        if (language == SyntaxLanguage.Blood) return BloodLexer.TokenizeLine(line, stateIn, tokens);
         if (line.IsEmpty) return stateIn;
 
         if (language == SyntaxLanguage.Json)
@@ -192,6 +196,8 @@ public static class SyntaxLexer
             return 0;
         if (language == SyntaxLanguage.Markdown)
             return MarkdownLexer.ScanLineState(line, stateIn);
+        if (language == SyntaxLanguage.Blood)
+            return BloodLexer.ScanLineState(line, stateIn);
         if (line.IsEmpty)
             return stateIn;
 
@@ -218,6 +224,11 @@ public static class SyntaxLexer
         if (language == SyntaxLanguage.Markdown)
         {
             MarkdownLexer.TokenizeLine(line, stateIn, tokens, clipStart, clipEnd);
+            return;
+        }
+        if (language == SyntaxLanguage.Blood)
+        {
+            BloodLexer.TokenizeLine(line, stateIn, tokens, clipStart, clipEnd);
             return;
         }
         if (language == SyntaxLanguage.Json)
@@ -691,7 +702,7 @@ public static class SyntaxLexer
                 if (p >= 0 && s[p] == 'r' &&
                     (p == 0 || !IsIdentPart(s[p - 1]) || (s[p - 1] == 'b' && (p == 1 || !IsIdentPart(s[p - 2])))))
                 {
-                    int close = FindRustRawClose(s, i + 1, hashes);
+                    int close = FindHashRawClose(s, i + 1, hashes);
                     if (close >= 0)
                     {
                         i = close;
@@ -915,7 +926,7 @@ public static class SyntaxLexer
         if (j >= n || s[j] != '"') return false;
 
         int start = tokenStart >= 0 ? tokenStart : rPos;
-        int close = FindRustRawClose(s, j + 1, hashes);
+        int close = FindHashRawClose(s, j + 1, hashes);
         if (close >= 0)
         {
             if (tokens is not null)
@@ -1043,7 +1054,7 @@ public static class SyntaxLexer
             case Mode.RawString:
                 {
                     int close = g.Language == SyntaxLanguage.Rust
-                        ? FindRustRawClose(s, from, st.Count)
+                        ? FindHashRawClose(s, from, st.Count)
                         : FindRawClose(s, from, st.Count);
                     if (close >= 0)
                     {
@@ -1416,7 +1427,7 @@ public static class SyntaxLexer
         return at < 0 ? -1 : from + at;
     }
 
-    private static int ScanQuoted(ReadOnlySpan<char> s, int from, char quote, bool backslashEscapes, bool stopAtEol)
+    internal static int ScanQuoted(ReadOnlySpan<char> s, int from, char quote, bool backslashEscapes, bool stopAtEol)
     {
         if (!backslashEscapes)
         {
@@ -1516,7 +1527,7 @@ public static class SyntaxLexer
         return -1;
     }
 
-    private static int FindRustRawClose(ReadOnlySpan<char> s, int from, int hashCount)
+    internal static int FindHashRawClose(ReadOnlySpan<char> s, int from, int hashCount)
     {
         int i = from;
         while (i < s.Length)
@@ -1580,7 +1591,7 @@ public static class SyntaxLexer
         return -1;
     }
 
-    private static int ScanNumber(ReadOnlySpan<char> s, int start, bool digitSeparators)
+    internal static int ScanNumber(ReadOnlySpan<char> s, int start, bool digitSeparators)
     {
         int n = s.Length;
         int i = start + 1;
@@ -1626,7 +1637,7 @@ public static class SyntaxLexer
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int FirstNonSpace(ReadOnlySpan<char> s, int from)
+    internal static int FirstNonSpace(ReadOnlySpan<char> s, int from)
     {
         var lut = Ascii;
         int i = from;

@@ -51,6 +51,7 @@ public sealed partial class SyntaxPage : Page
             6 => SyntaxLanguage.Yaml,
             7 => SyntaxLanguage.Rust,
             8 => SyntaxLanguage.Go,
+            9 => SyntaxLanguage.Blood,
             _ => SyntaxLanguage.CSharp
         };
         var theme = ThemeBox.SelectedIndex switch
@@ -60,9 +61,8 @@ public sealed partial class SyntaxPage : Page
             _ => ElementTheme.Default
         };
 
-        BuiltInEditor.Language = language;
         BuiltInEditor.RequestedTheme = theme;
-        BuiltInEditor.LoadText(Samples.For(language));
+        BuiltInEditor.LoadText(Samples.For(language), language);
 
         SubLanguage.Value = language.ToString();
         SubTheme.Value = theme.ToString();

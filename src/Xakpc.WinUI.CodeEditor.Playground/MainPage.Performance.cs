@@ -40,11 +40,17 @@ public sealed partial class MainPage
                 "Workbench did not start with the Markdown sample");
             Require(Gallery.Search(".md").First().Language == SyntaxLanguage.Markdown, "Missing Markdown suggestion");
             long markdownFrame = workbench.Surface.Metrics.Frames;
+            Open(Gallery.Search(".blood").First());
+            UpdateLayout();
+            await WaitForDraw(workbench.Surface, markdownFrame, "Blood sample");
+            Require(workbench.Surface.Language == SyntaxLanguage.Blood &&
+                workbench.Surface.GetText() == Samples.For(SyntaxLanguage.Blood), "Blood sample did not load");
+            long bloodFrame = workbench.Surface.Metrics.Frames;
             Suggest("python");
             Require(SearchBox.Items.Count > 0 && SearchBox.Items[0] is "Python", "Missing Python suggestion");
             Open(Gallery.Search("python").First());
             UpdateLayout();
-            await WaitForDraw(workbench.Surface, markdownFrame);
+            await WaitForDraw(workbench.Surface, bloodFrame);
             Require(workbench.Surface.Language == SyntaxLanguage.Python, "Search did not select the requested language");
             workbench.Surface.Insert("# sample");
             new SourceDialog(workbench).CheckFiles();

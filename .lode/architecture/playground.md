@@ -15,7 +15,7 @@ flowchart LR
 ## Navigation categories
 
 - `MainPage` owns the title bar, search box, `NavigationView`, and Back history. Home is the first view.
-- `Gallery.cs` defines four groups plus 15 language cards:
+- `Gallery.cs` defines four groups and 16 language cards, including plain text.
   - **Fundamentals**: `Workbench`, `Word wrap & selection`, `Syntax & palettes`
   - **Feature examples**: `Decorations`, `Gutter lanes`, `View zones`, `Hover, pointer & paste`
   - **Recipes**: `Extensions & IDE`, `HTTP runner`, `Code review diff`, `Custom plugin`
@@ -23,6 +23,18 @@ flowchart LR
 - Use Ctrl+F to search and Alt+Left to go back. A language selection opens `Workbench` with that language.
 - One window keeps one `Workbench` instance. Other pages release on exit.
 - Settings controls the app theme for the session.
+
+## Blood sample
+
+The [Blood grammar](syntax-plugins.md#blood) supplies the text colors. Search for `.blood` to open `catalog.blood` in Workbench. The example compares the apparent magnitudes of two stars. Both Workbench and Syntax & palettes get the sample text from `Samples.For`.
+
+```csharp
+Editor.LoadText(Samples.For(language), language);
+```
+
+The two pages use `x:Load` to show `Controls/BloodSplats` only for Blood. The control shows a transparent PNG in the right third of the editor. It ignores pointer input. The image fades to 45 percent opacity. It becomes transparent in system high contrast. Workbench removes it during the contrast preview. This keeps the image out of the library and the document.
+
+Keep `CopyToPublishDirectory="PreserveNewest"` on the PNG project entry. The unpackaged app needs the file in the publish directory. A successful build alone does not verify this. To remove the effect, delete the two `<controls:BloodSplats>` elements, the PNG project entry and the three `Controls/BloodSplats.*` files.
 
 ## ControlExample pattern
 

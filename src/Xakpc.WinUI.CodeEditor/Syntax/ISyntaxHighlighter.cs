@@ -24,7 +24,7 @@ public interface ISyntaxStylePalette
 }
 
 /// <summary>Shared immutable adapter for one built-in grammar.</summary>
-public sealed class BuiltInSyntaxHighlighter(SyntaxLanguage language) : ISyntaxHighlighter
+public sealed class BuiltInSyntaxHighlighter(SyntaxLanguage language) : ISyntaxHighlighter, ISyntaxStylePalette
 {
     private static readonly BuiltInSyntaxHighlighter[] Instances = Enum.GetValues<SyntaxLanguage>()
         .Select(value => new BuiltInSyntaxHighlighter(value)).ToArray();
@@ -38,6 +38,14 @@ public sealed class BuiltInSyntaxHighlighter(SyntaxLanguage language) : ISyntaxH
     /// <inheritdoc/>
     public int TokenizeLine(int lineIndex, ReadOnlySpan<char> line, int stateIn, List<SyntaxToken> tokens) =>
         SyntaxLexer.TokenizeLine(line, language, stateIn, tokens);
+
+    bool ISyntaxStylePalette.TryGetColor(byte paletteSlot, bool isDark, bool isHighContrast, out uint argb)
+    {
+        argb = language == SyntaxLanguage.Blood && !isHighContrast
+            ? BloodLexer.Color((TokenClass)paletteSlot, isDark)
+            : 0;
+        return argb != 0;
+    }
 
     internal int ScanLineState(ReadOnlySpan<char> line, int stateIn) =>
         SyntaxLexer.ScanLineState(line, language, stateIn);

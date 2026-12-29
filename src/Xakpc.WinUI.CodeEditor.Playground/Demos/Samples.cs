@@ -58,6 +58,25 @@ internal static class Samples
             { "name": "Vega", "magnitude": 0.03 }
             ```
             """,
+        SyntaxLanguage.Blood => """
+            namespace catalog
+
+            struct Star { name: str, mag: f64 }
+
+            fn brighter(a: Star, b: Star) -> str {
+                if a.mag <= b.mag {
+                    a.name
+                } else {
+                    b.name
+                }
+            }
+
+            test "lower magnitude means brighter" {
+                let vega = Star { name: "Vega", mag: 0.03 }
+                let deneb = Star { name: "Deneb", mag: 1.25 }
+                assert brighter(vega, deneb) == "Vega"
+            }
+            """,
         _ => "Observing notes\n\nSirius     −1.46\nVega        0.03\nAltair      0.76"
     };
 

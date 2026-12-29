@@ -23,7 +23,13 @@ Editor.LoadText("# Field notes\r\n\r\n- [ ] Observe **Vega**");
 
 New editors use `SyntaxLanguage.Markdown`. The editor colors headings, lists, quotes, emphasis, links, and code. It keeps the Markdown source editable. To disable highlighting, set `Editor.Language = SyntaxLanguage.Plain`.
 
-When opening a file, set `Editor.Language = SyntaxLexer.Detect(path)` before loading its text. The detector recognizes `.md`, `.markdown`, `.mdown`, and `.mkd` as Markdown. Unknown extensions use plain text.
+For a string, pass the language directly. You can also set `Language="Blood"` in XAML or assign `Editor.Language = SyntaxLanguage.Blood` to change highlighting without reloading the document.
+
+```csharp
+Editor.LoadText("fn count() -> u64 { 13 }", SyntaxLanguage.Blood);
+```
+
+For a file, use `Editor.LoadText(source, SyntaxLexer.Detect(path))`. The detector recognizes `.blood` as [Blood](https://github.com/anomalyco/blood) and `.md`, `.markdown`, `.mdown`, and `.mkd` as Markdown. Unknown extensions use plain text. Calling `LoadText(source)` keeps the current language.
 
 Use `GetText()` to read current text. The bindable `Text` property updates 150 ms after the last edit. `LoadText` detects LF or CRLF and resets history. Selection coordinates use zero-based lines and UTF-16 offsets. Set `Highlighter` to an `ISyntaxHighlighter` to override the built-in grammar.
 
@@ -31,7 +37,9 @@ Use `BeginEditTransaction()` and `CommitEditTransaction()` to group multiple rep
 
 ## Explore the Playground
 
-The Playground opens on a gallery of five demos and 15 language samples. Workbench starts with a Markdown sample unless you choose another language from the gallery. Press `Ctrl+F` to search by name, file extension, or feature. Use `Alt+Left` to go back. Workbench keeps your edits while you visit other pages. Choosing a different language loads its sample and clears the previous document.
+The Playground opens on a gallery of demos and 16 language samples. Workbench starts with a Markdown sample unless you choose another language from the gallery. Press `Ctrl+F` to search by name, file extension, or feature. Use `Alt+Left` to go back. Workbench keeps your edits while you visit other pages. Choosing a different language loads its sample and clears the previous document.
+
+Search for `.blood` to open a star catalog example. Blood uses crimson syntax colors in light and dark themes and system colors in high contrast. The splat effect is exclusive to the Playground.
 
 Each demo has a **View source** button for its XAML and C# files. Select a file and use **Copy code** to copy its contents. **Settings** changes the app theme for the current session. Workbench also has an independent theme preview.
 

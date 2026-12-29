@@ -7,7 +7,7 @@ Related: [summary.md](summary.md), [rendering-prior-art.md](rendering-prior-art.
 ## Current Built-In Lexer (`Syntax/SyntaxLexer.cs`, `Syntax/SyntaxGrammars.cs`)
 
 - **Dependencies**: Zero external dependencies and Native AOT safe. Uses lock-free grammar tables, static ASCII dispatch tables, SIMD `SearchValues<char>` / `IndexOfAny` scanners, and no `RegexOptions.Compiled`.
-- The 15 values of `SyntaxLanguage` are `Plain`, `CSharp`, `JavaScript`, `Java`, `Cpp`, `Go`, `Rust`, `Python`, `Xml`, `Json`, `Yaml`, `Sql`, `PowerShell`, `Shell`, and `Markdown`. Append new values to keep the numeric values stable.
+- The 16 values of `SyntaxLanguage` are `Plain`, `CSharp`, `JavaScript`, `Java`, `Cpp`, `Go`, `Rust`, `Python`, `Xml`, `Json`, `Yaml`, `Sql`, `PowerShell`, `Shell`, `Markdown` and `Blood`. Append new values to keep the numeric values stable.
 - **Detection**: `SyntaxLexer.Detect(filePath)` maps filenames (`Dockerfile`, `Makefile`) and file extensions to `SyntaxLanguage`.
 - **Cross-line state**: Carries packed `int` state across lines for block comments (`/* */`, nested Rust `/* /* */ */`, PowerShell `<# #>`), verbatim and raw strings (C# `$$"""`, Rust `r#"..."#` / `br##"..."##`), template strings, Python triple quotes with escape handling, XML comments/tags/CDATA, and Markdown fences.
 - **State-only fast path**: `SyntaxLexer.ScanLineState(line, language, stateIn)` computes the exact end-of-line state without token emission. Stateless grammars (`Plain`, `Json`, `Yaml`, `Shell`) return `0` in O(1); stateful grammars jump between delimiter triggers via SIMD `IndexOfAny`.
@@ -30,6 +30,22 @@ The [control](editor-control.md) starts with Markdown. `Detect` selects Markdown
 `Syntax/MarkdownLexer.cs` uses the existing token colors. It identifies headings that start with a number sign, quotes, list markers, task boxes, rules, emphasis, links, images, and code. It gives code in a fenced block one color. It does not parse the language inside the block.
 
 Markdown uses one signed integer for the line state. Zero means normal text. A positive value counts backticks. A negative value counts tildes. A closing fence must use the same character and at least the opening length. Only white space can follow it. The full length lets the cache detect an edit that changes which fence closes the block.
+
+## Blood
+
+`SyntaxLexer.Detect` selects `SyntaxLanguage.Blood` for `.blood` files. The [control](editor-control.md) also accepts a language without a file name.
+
+```csharp
+editor.LoadText("fn count() -> u64 { 13 }", SyntaxLanguage.Blood);
+```
+
+`Syntax/BloodLexer.cs` uses the [Blood editor grammar](https://github.com/anomalyco/blood/blob/dev/editors/textmate/blood.tmLanguage.json) as a reference. The scanner identifies attributes, raw names, scalar types, calls, numbers and line comments. Blood uses `//` and `///` for comments. A slash and an asterisk do not start a comment.
+
+State zero means code. State −1 means a block string. Three double quotes at the end of a line open a block. The closing quotes must start a line after optional spaces. A positive state stores the raw string hash count plus one. The offset distinguishes a raw string without hashes from code. A line without a double quote keeps its input state.
+
+Ordinary strings and block strings support `$name`, `${expression}` and `$$`. The scanner keeps each expression on one line. It limits recursive scans to 16 levels to protect the stack. Byte strings, C strings and raw strings have no interpolation.
+
+The built-in highlighter implements `ISyntaxStylePalette`. Blood uses the token class number as the color slot. It uses red shades for light and dark themes and keeps the default font styles. High contrast, disabled text and host brush overrides keep their normal colors. Other built-in languages use slot zero. The [Playground](playground.md#blood-sample) owns the graphic.
 
 ## Theme Palette (`Themes/SyntaxColors.xaml`)
 
@@ -79,5 +95,5 @@ flowchart LR
 - **Why `int` state**: Complex grammars such as TextMate can intern rule stacks to `int` IDs inside an external adapter package (`Xakpc.WinUI.CodeEditor.TextMate`) without forcing object allocations on simple lexers.
 - **Packed state**. For code and XML, `SyntaxLexer.TokenizeLine` and `SyntaxLexer.ScanLineState` store the mode in bits 0 to 7, the raw delimiter count or nested block-comment depth in bits 8 to 15, and the triple quote character in bits 16 to 31. Unused bits stay clear so equivalent states converge.
 - **Invalidation**. `SyntaxStateCache` uses `SyntaxLexer.ScanLineState` directly for built-in grammars and `Array.Clear` for stateless grammars. It compares the last changed line with the matching old line, shifts built-in states when lines move, and invalidates the suffix for custom plugins because the line index can change the result.
-- **Parity invariant**: `ScanLineState` must match `TokenizeLine` for every language, line, and input state. Automated fuzz tests in `tests/SyntaxLexerTests.cs` verify state parity, non-overlapping bounds, and window-clipping parity across all 15 languages.
+- **State contract**. `ScanLineState` must match `TokenizeLine` for each language, line and input state. Tests in `tests/SyntaxLexerTests.cs` check all enum values, token bounds and visible spans. Tests in `tests/BloodTests.cs` also check the palette and edits to raw string delimiters.
 - **Out-of-scope packages**: Keep TextMate (`TextMateSharp`) and Tree-sitter adapters in separate optional NuGet packages outside v1 core scope.

@@ -19,8 +19,8 @@ public sealed partial class WorkbenchPage : Page
         Languages.SelectionChanged += (_, _) =>
         {
             if (Languages.SelectedIndex < 0) return;
-            Editor.Language = Gallery.Languages[Languages.SelectedIndex].Language!.Value;
-            Editor.LoadText(Samples.For(Editor.Language));
+            var language = Gallery.Languages[Languages.SelectedIndex].Language!.Value;
+            Editor.LoadText(Samples.For(language), language);
         };
         Theme.SelectionChanged += (_, _) =>
         {

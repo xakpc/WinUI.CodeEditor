@@ -14,7 +14,7 @@ Hierarchical index of all memory files in `.lode/`. Read this file before you se
 - [architecture/summary.md](architecture/summary.md) - Subsystem boundaries, repository layout, core invariants, and platform mappings.
 - [architecture/rendering-prior-art.md](architecture/rendering-prior-art.md) - Rendering, virtualization, and stability lessons from Karve, Verdict, and `CodeEditorControl-WinUI`.
 - [architecture/text-and-undo.md](architecture/text-and-undo.md) - Pure-C# document model (`EditorDocument`, `TextPosition`) and arena-backed undo journal (`EditHistory`).
-- [architecture/syntax-plugins.md](architecture/syntax-plugins.md) - Built-in 14-language `SyntaxLexer`, theme brushes (`SyntaxColors.xaml`), and `ISyntaxHighlighter` contract.
+- [architecture/syntax-plugins.md](architecture/syntax-plugins.md) - Built-in syntax for 15 languages and plain text, theme brushes, and the `ISyntaxHighlighter` contract.
 
 - [architecture/editor-control.md](architecture/editor-control.md) - Input, render cache, text sync, and resource lifetime.
 - [architecture/playground.md](architecture/playground.md) - Gallery navigation, sample selection, and source files.

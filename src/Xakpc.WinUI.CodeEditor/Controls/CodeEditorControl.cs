@@ -162,6 +162,13 @@ public sealed partial class CodeEditorControl : UserControl
         }
     }
 
+    /// <summary>Sets the built-in language and loads text without a file path. A custom Highlighter still takes precedence.</summary>
+    public void LoadText(string text, SyntaxLanguage language)
+    {
+        Language = language;
+        LoadText(text);
+    }
+
     /// <summary>Loads a new document, detects line endings and clears history, scroll offsets, and view zones.</summary>
     public void LoadText(string text)
     {

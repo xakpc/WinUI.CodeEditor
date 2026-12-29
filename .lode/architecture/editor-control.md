@@ -3,8 +3,8 @@
 See [architecture](summary.md), [text and undo](text-and-undo.md), [syntax](syntax-plugins.md), and [verification](verification.md).
 
 ```csharp
-var editor = new CodeEditorControl { Language = SyntaxLanguage.CSharp };
-editor.LoadText("int value = 3;\r\n");
+var editor = new CodeEditorControl();
+editor.LoadText("int value = 3;\r\n", SyntaxLanguage.CSharp);
 editor.CaretPosition = new TextPosition(0, 4);
 string text = editor.GetText();
 ```
@@ -27,7 +27,8 @@ flowchart LR
 - Use the control in the `Xakpc.WinUI.CodeEditor.Controls` namespace.
 - The `Language` property selects a grammar. It hides the inherited language tag. A non-null `Highlighter` takes precedence.
 - `DefaultLanguage` selects `SyntaxLanguage.Markdown` for the dependency property and the initial lexer. Keep these values equal. The property callback can stay idle when the host uses the default. Set `Language` to `SyntaxLanguage.Plain` for plain text.
-- `LoadText` clears undo and sets the text property from the input. The control does not join all lines on load.
+- `LoadText(text, language)` sets `Language` before it calls `LoadText(text)`. The call with one argument keeps the current grammar. Both calls clear undo and set the text property from the input. The control does not join all lines on load.
+- To change only the syntax colors and styles, set `Language`. This operation keeps the text and undo history.
 - `TextChanged` reports a change immediately. Read `GetText()` for the current value. The `Text` property updates after 150 ms of inactivity.
 - Selection endpoints are UTF-16 positions. The end is exclusive.
 - Read-only mode blocks user edits, undo, and redo. Hosts can still load documents.

@@ -8,9 +8,13 @@
         <controls:ControlExample x:Name="BuiltInExample" HeaderText="Built-in languages and themes"
                                  XamlSource="Syntax_BuiltIn.xaml.txt"
                                  CSharpSource="Syntax_BuiltIn.cs.txt">
-            <code:CodeEditorControl x:Name="BuiltInEditor" MinHeight="260"
-                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                    Language="CSharp" AutomationProperties.Name="Built-in syntax editor" />
+            <Grid>
+                <code:CodeEditorControl x:Name="BuiltInEditor" MinHeight="260"
+                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                        Language="CSharp" AutomationProperties.Name="Built-in syntax editor" />
+                <controls:BloodSplats x:Name="Splats"
+                                      x:Load="{x:Bind controls:BloodSplats.ShowFor(BuiltInEditor.Language, ThemeBox.SelectedIndex), Mode=OneWay}" />
+            </Grid>
             <controls:ControlExample.Options>
                 <StackPanel Spacing="12">
                     <ComboBox x:Name="LanguageBox" Header="Language" SelectedIndex="0" HorizontalAlignment="Stretch">
@@ -23,6 +27,7 @@
                         <x:String>Yaml</x:String>
                         <x:String>Rust</x:String>
                         <x:String>Go</x:String>
+                        <x:String>Blood</x:String>
                     </ComboBox>
                     <ComboBox x:Name="ThemeBox" Header="RequestedTheme" SelectedIndex="0" HorizontalAlignment="Stretch">
                         <x:String>Default</x:String>
