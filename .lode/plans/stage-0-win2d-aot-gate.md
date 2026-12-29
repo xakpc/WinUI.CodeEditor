@@ -1,6 +1,6 @@
 # Stage 0 - Win2D and Native AOT Gate
 
-Stage 0 validates the rendering backend before we build `CodeEditorControl`. This gate proves that `Microsoft.Graphics.Win2D` builds and runs under Release Native AOT on `.NET 10` with sharp DirectWrite ClearType text and smooth 120 Hz scrolling. If any check fails, the project pivots cleanly to Pooled WinUI `TextBlock`s with zero wasted editor code.
+Use the .NET 11 Playground to check the .NET 10 editor library with Win2D and Release Native AOT. Check DirectWrite ClearType text and 120 Hz scrolling on a display. If Win2D fails these checks, evaluate a pool of WinUI `TextBlock` controls.
 
 Related: [roadmap.md](roadmap.md), [stage-1-core-and-syntax.md](stage-1-core-and-syntax.md), [../architecture/rendering-prior-art.md](../architecture/rendering-prior-art.md), [../practices.md](../practices.md).
 

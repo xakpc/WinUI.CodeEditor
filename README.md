@@ -1,6 +1,6 @@
 # Xakpc.WinUI.CodeEditor
 
-A WinUI 3 code editor with a virtualized Win2D viewport, line numbers, undo and redo, and pluggable syntax highlighting. The library targets .NET 10 on Windows. Build the host for x64, x86, or ARM64.
+A WinUI 3 code editor with a virtualized Win2D viewport, line numbers, undo and redo, and pluggable syntax highlighting. The package targets `net10.0-windows10.0.19041.0`. Apps targeting .NET 10 or later with Windows SDK target 19041 or later can use it. Build the host for x64, x86, or ARM64.
 
 ## Use the control
 
@@ -38,6 +38,8 @@ Each demo has a **View source** button for its XAML and C# files. Select a file 
 The layout takes inspiration from [Microsoft's WinUI Gallery](https://github.com/microsoft/WinUI-Gallery).
 
 ## Build and test
+
+Use the .NET 11 SDK to build the solution. The native Playground targets `net11.0-windows10.0.26100.0` and uses Native AOT for Release publishing. The portable tests and benchmarks require the .NET 10 runtime.
 
 ```powershell
 dotnet build Xakpc.WinUI.CodeEditor.slnx -p:Platform=x64

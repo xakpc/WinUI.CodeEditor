@@ -20,7 +20,7 @@
         <Grid RowDefinitions="Auto,Auto,Auto,Auto">
             <local:GalleryBanner Grid.RowSpan="2" />
             <StackPanel Margin="36,44,24,44" Spacing="4" MinHeight="108">
-                <TextBlock Text="WinUI 3  ·  .NET 10" FontSize="18" />
+                <TextBlock Text="WinUI 3  ·  .NET 11" FontSize="18" />
                 <TextBlock Text="Code Editor Playground" Style="{StaticResource TitleLargeTextBlockStyle}"
                            TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
             </StackPanel>

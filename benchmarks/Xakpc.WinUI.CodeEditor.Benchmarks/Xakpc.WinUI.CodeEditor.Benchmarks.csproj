@@ -10,6 +10,6 @@
     <!-- Compile the portable sources without loading WinUI or the Windows runtime. -->
     <Compile Include="..\..\src\Xakpc.WinUI.CodeEditor\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Xakpc.WinUI.CodeEditor\Syntax\*.cs" Link="Syntax\%(Filename)%(Extension)" />
-    <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
   </ItemGroup>
 </Project>

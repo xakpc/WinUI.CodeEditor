@@ -23,7 +23,8 @@ fix(rendering): refresh the palette when the theme changes
 
 ## Stack and Code Style
 
-- Target `.NET 10` (`net10.0-windows10.0.26100.0`) with `TargetPlatformMinVersion` set to `10.0.17763.0`.
+- Target `net10.0-windows10.0.19041.0` in the library. This lets .NET 10 and .NET 11 apps with Windows API target 19041 or later use the same package.
+- Target `net11.0-windows10.0.26100.0` in the native Playground. Use the .NET 11 SDK for the solution. Keep `TargetPlatformMinVersion` at `10.0.17763.0` in both projects.
 - Build `Xakpc.WinUI.CodeEditor.Playground` for `x86`, `x64`, and `ARM64`. Keep the library platform-neutral.
 - Enable `Nullable` and `ImplicitUsings` in all projects.
 - Use file-scoped namespaces, Allman braces, `is null` / `is not null`, pattern matching, `PascalCase` for public members, and `_camelCase` for private fields.

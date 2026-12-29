@@ -73,7 +73,7 @@
                         <Border Style="{StaticResource SampleCardStyle}" Padding="16">
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Code Editor Playground" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="Xakpc.WinUI.CodeEditor   ·   WinUI 3   ·   Win2D   ·   .NET 10" TextWrapping="Wrap"
+                                <TextBlock Text="Xakpc.WinUI.CodeEditor   ·   WinUI 3   ·   Win2D   ·   .NET 11" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsTextSelectionEnabled="True" />
                             </StackPanel>
                         </Border>

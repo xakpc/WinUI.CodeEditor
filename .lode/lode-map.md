@@ -23,6 +23,7 @@ Hierarchical index of all memory files in `.lode/`. Read this file before you se
 ## Plans (`plans/`)
 
 - [plans/roadmap.md](plans/roadmap.md) - Staged delivery overview, Release Native AOT targets, and explicit non-goals.
+- [plans/playground-platforms.md](plans/playground-platforms.md) - Playground build targets, Microsoft Store release and xakpc web release.
 - [plans/editor-performance.md](plans/editor-performance.md) - Editor performance priorities, correctness checks and test inputs.
 - [plans/stage-0-win2d-aot-gate.md](plans/stage-0-win2d-aot-gate.md) - Stage 0: Win2D and Release Native AOT validation gate, single-canvas layout pool design, and Pooled XAML fallback.
 - [plans/stage-1-core-and-syntax.md](plans/stage-1-core-and-syntax.md) - Stage 1: `EditorDocument` CRLF/LF preservation, `TextMetrics`, `ISyntaxHighlighter`, packed-`int` `SyntaxLexer`, `SyntaxStateCache`, and `Generic.xaml`.

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>Xakpc.WinUI.CodeEditor</RootNamespace>
     <UseWinUI>true</UseWinUI>
@@ -29,7 +29,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" PrivateAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
-    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.3.2" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
   </ItemGroup>
   <PropertyGroup>
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);PackEditorFonts</TargetsForTfmSpecificBuildOutput>
@@ -37,8 +37,7 @@
   </PropertyGroup>
   <Target Name="PublishEditorFonts" BeforeTargets="GetCopyToPublishDirectoryItems">
     <ItemGroup>
-      <ContentWithTargetPath Update="Assets\Fonts\Hack-*" CopyToPublishDirectory="PreserveNewest"
-                             TargetPath="$(AssemblyName)\%(Identity)" />
+      <ContentWithTargetPath Update="Assets\Fonts\Hack-*" CopyToPublishDirectory="PreserveNewest" TargetPath="$(AssemblyName)\%(Identity)" />
     </ItemGroup>
   </Target>
   <Target Name="PackEditorFonts">
