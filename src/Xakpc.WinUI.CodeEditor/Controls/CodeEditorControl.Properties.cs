@@ -175,6 +175,7 @@ public sealed partial class CodeEditorControl
         {
             if (_doc.LineEnding == value) return;
             _doc.LineEnding = value;
+            _pendingExport = null;
             _syncedDocVersion = -1;
             ScheduleSync();
             TextChanged?.Invoke(this, EventArgs.Empty);
@@ -203,10 +204,10 @@ public sealed partial class CodeEditorControl
     public bool HasSelection => _doc.HasSelection;
 
     /// <summary>True when undo is available.</summary>
-    public bool CanUndo => !IsReadOnly && !IsInputLocked && _history.CanUndo;
+    public bool CanUndo => _transaction is null && !IsReadOnly && !IsInputLocked && _history.CanUndo;
 
     /// <summary>True when redo is available.</summary>
-    public bool CanRedo => !IsReadOnly && !IsInputLocked && _history.CanRedo;
+    public bool CanRedo => _transaction is null && !IsReadOnly && !IsInputLocked && _history.CanRedo;
 
     /// <summary>Raised after a load, edit, history operation or change in line endings.</summary>
     public event EventHandler? TextChanged;

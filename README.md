@@ -27,6 +27,8 @@ When opening a file, set `Editor.Language = SyntaxLexer.Detect(path)` before loa
 
 Use `GetText()` to read current text. The bindable `Text` property updates 150 ms after the last edit. `LoadText` detects LF or CRLF and resets history. Selection coordinates use zero-based lines and UTF-16 offsets. Set `Highlighter` to an `ISyntaxHighlighter` to override the built-in grammar.
 
+Use `BeginEditTransaction()` and `CommitEditTransaction()` to group multiple replacements into one undo step. Edits remain visible during a transaction. Undo and redo resume on commit, which also updates `Text` and reports the affected lines through `DocumentChanged`. When streaming edits, set `IsInputLocked` to prevent user input from joining the same undo step.
+
 ## Explore the Playground
 
 The Playground opens on a gallery of five demos and 15 language samples. Workbench starts with a Markdown sample unless you choose another language from the gallery. Press `Ctrl+F` to search by name, file extension, or feature. Use `Alt+Left` to go back. Workbench keeps your edits while you visit other pages. Choosing a different language loads its sample and clears the previous document.
@@ -40,12 +42,14 @@ The layout takes inspiration from [Microsoft's WinUI Gallery](https://github.com
 ```powershell
 dotnet build Xakpc.WinUI.CodeEditor.slnx -p:Platform=x64
 dotnet test tests -c Release
-dotnet run -c Release --project benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks
+dotnet run -c Release --project benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks -- --filter '*' --job short
 dotnet publish src/Xakpc.WinUI.CodeEditor.Playground -c Release -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false
 pwsh -File scripts/test-playground.ps1
 pwsh -File scripts/test-playground.ps1 -Package
 ```
 
-Run the desktop test in an interactive Windows session with PowerShell 7.4 or later and the Visual Studio C++ tools for Native AOT. The package switch builds a local package and uses it in the same Playground test. Each run writes a report under `.lode/tmp/` and closes the test app. Draw timings end at the Win2D callback. Check display refresh, touchpad input and text quality in the interactive Playground.
+BenchmarkDotNet measures the portable core, including syntax, editing, wrap calculations and undo. Use `--filter '*DocumentBenchmarks*'` to focus on large documents. Omit `--job short` for longer measurements.
+
+Run the desktop test in an interactive Windows session with PowerShell 7.4 or later and the Visual Studio C++ tools for Native AOT. The package switch builds a local package and uses it in the same Playground test. Each run writes a report under `.lode/tmp/` and closes the test app. It measures cached scroll, distant jumps, moving highlights, dense wrapped JSON and text synchronization. Draw timings end at the Win2D callback. Check display refresh, touchpad input and text quality in the interactive Playground.
 
 The Hack font license is included in `Assets/Fonts/Hack-LICENSE.md` in the library.

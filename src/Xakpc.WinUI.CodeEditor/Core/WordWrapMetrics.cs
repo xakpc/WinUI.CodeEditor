@@ -32,6 +32,17 @@ public static class WordWrapMetrics
         }
 
         int len = line.Length;
+        // Printable ASCII without spaces has no tabs, grapheme joins or word breaks.
+        if (line.IndexOfAnyExceptInRange('!', '~') < 0)
+        {
+            for (int start = 0; start < len;)
+            {
+                int width = Math.Min(maxCols, len - start);
+                output.Add(new WrapSlice(start, width, width));
+                start += width;
+            }
+            return;
+        }
         int rowStart = 0;
         int rowVisual = 0;
         int breakPos = -1;
@@ -97,7 +108,10 @@ public static class WordWrapMetrics
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCols);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tabSize);
 
-        if (line.IsEmpty) return 1;
+        // A grapheme consumes at most one column per UTF-16 unit, except for tabs.
+        if (line.Length <= maxCols && !line.Contains('\t')) return 1;
+        if (line.IndexOfAnyExceptInRange('!', '~') < 0)
+            return 1 + (line.Length - 1) / maxCols;
 
         int len = line.Length;
         int rows = 0;
@@ -162,18 +176,16 @@ public static class WordWrapMetrics
             return (0, Math.Clamp(col, 0, max));
         }
 
-        for (int i = 0; i < slices.Count; i++)
+        // At a row boundary the caret belongs to the following row.
+        int low = 0, high = slices.Count - 1;
+        while (low < high)
         {
-            var s = slices[i];
-            int end = s.Start + s.Length;
-            if (col < end || (col == end && i == slices.Count - 1))
-            {
-                return (i, Math.Clamp(col - s.Start, 0, s.Length));
-            }
+            int mid = low + (high - low + 1) / 2;
+            if (slices[mid].Start <= col) low = mid;
+            else high = mid - 1;
         }
-
-        var last = slices[^1];
-        return (slices.Count - 1, last.Length);
+        var slice = slices[low];
+        return (low, Math.Clamp(col - slice.Start, 0, slice.Length));
     }
 
     private static int NextElementLength(ReadOnlySpan<char> line, int pos)

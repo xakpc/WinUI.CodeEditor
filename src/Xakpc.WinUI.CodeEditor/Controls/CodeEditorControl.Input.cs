@@ -153,7 +153,7 @@ public sealed partial class CodeEditorControl
         if (WordWrap && _wrapCols > 0 && key is VirtualKey.Up or VirtualKey.Down)
         {
             string curLine = _doc.Lines[pos.Line];
-            WordWrapMetrics.ComputeSlices(curLine, _wrapCols, TabSize, _wrapSliceScratch);
+            PrepareSlices(curLine);
             var (subRow, localCol) = WordWrapMetrics.FindSubRow(_wrapSliceScratch, pos.Col);
             var curSlice = _wrapSliceScratch[subRow];
             _desiredVisualCol ??= TextMetrics.ColToVisualCol(curLine.AsSpan(curSlice.Start, curSlice.Length), localCol, TabSize);
@@ -164,14 +164,14 @@ public sealed partial class CodeEditorControl
             {
                 if (pos.Line == 0) return;
                 targetLine = pos.Line - 1;
-                WordWrapMetrics.ComputeSlices(_doc.Lines[targetLine], _wrapCols, TabSize, _wrapSliceScratch);
+                PrepareSlices(_doc.Lines[targetLine]);
                 targetSubRow = _wrapSliceScratch.Count - 1;
             }
             else if (targetSubRow >= _wrapSliceScratch.Count)
             {
                 if (pos.Line >= LineCount - 1) return;
                 targetLine = pos.Line + 1;
-                WordWrapMetrics.ComputeSlices(_doc.Lines[targetLine], _wrapCols, TabSize, _wrapSliceScratch);
+                PrepareSlices(_doc.Lines[targetLine]);
                 targetSubRow = 0;
             }
 
@@ -257,7 +257,7 @@ public sealed partial class CodeEditorControl
             return new(line, TextMetrics.SnapToGraphemeStart(text, col));
         }
 
-        WordWrapMetrics.ComputeSlices(text, Math.Max(1, _wrapCols), TabSize, _wrapSliceScratch);
+        PrepareSlices(text);
         var slice = _wrapSliceScratch[Math.Clamp(subRow, 0, _wrapSliceScratch.Count - 1)];
         int wVisual = (int)Math.Round((point.X - _gutter - 8) / _advance);
         int localCol = TextMetrics.VisualColToCol(text.AsSpan(slice.Start, slice.Length), wVisual, TabSize);

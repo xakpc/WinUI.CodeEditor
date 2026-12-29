@@ -27,6 +27,7 @@ flowchart LR
 - `src/Xakpc.WinUI.CodeEditor/Core/TextPosition.cs` - Zero-based `(Line, Col)` value type.
 - `src/Xakpc.WinUI.CodeEditor/Core/EditorDocument.cs` - Pure-C# line buffer, Fenwick offset index, selection state, and range edits.
 - `src/Xakpc.WinUI.CodeEditor/Core/EditHistory.cs` - Delta undo and redo journal with a reusable `char[]` arena.
+- `src/Xakpc.WinUI.CodeEditor/Core/EditTransaction.cs` - Records the original text of an expanding range for one undo entry. See [text and undo](text-and-undo.md).
 - `src/Xakpc.WinUI.CodeEditor/Core/WordWrapMetrics.cs` - Deterministic, grapheme-safe monospace wrap slicer.
 - `src/Xakpc.WinUI.CodeEditor/Core/LayoutProjection.cs` - Fenwick-tree vertical projection for lines, wrapped sub-rows, and View Zones with an O(1) fast path.
 - `src/Xakpc.WinUI.CodeEditor/Core/DocumentChangedEventArgs.cs` - Line-range mutation metadata for host incremental rescans.

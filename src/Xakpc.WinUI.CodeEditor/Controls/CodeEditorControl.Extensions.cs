@@ -21,9 +21,8 @@ public sealed partial class CodeEditorControl
         double NumberColumnWidth);
 
     private readonly Dictionary<int, LineDecoration> _lineDecorations = [];
-    private readonly List<RangeDecoration> _rangeDecorations = [];
-    private readonly Dictionary<int, List<RangeDecoration>> _rangeDecorationsByLine = [];
-    private int _decorationVersion;
+    private readonly Dictionary<int, List<RangeDecoration>> _overlaysByLine = [];
+    private Dictionary<int, List<RangeDecoration>>? _stylesByLine;
 
     private readonly LineNumberGutterLane _defaultNumberLane = new();
     private List<GutterLane>? _customGutterLanes;
@@ -63,8 +62,8 @@ public sealed partial class CodeEditorControl
     /// <summary>Replaces all inline range decorations (highlights, underlines, squiggles, or foreground overrides).</summary>
     public void SetRangeDecorations(IEnumerable<RangeDecoration>? decorations)
     {
-        _rangeDecorations.Clear();
-        _rangeDecorationsByLine.Clear();
+        _overlaysByLine.Clear();
+        Dictionary<int, List<RangeDecoration>>? styles = null;
         if (decorations is not null)
         {
             foreach (var dec in decorations)
@@ -73,29 +72,40 @@ public sealed partial class CodeEditorControl
                 var end = dec.Start <= dec.End ? dec.End : dec.Start;
                 if (start == end) continue;
                 var normalized = dec with { Start = start, End = end };
-                _rangeDecorations.Add(normalized);
+                var target = dec.Kind is DecorationKind.Foreground or DecorationKind.Underline
+                    ? (styles ??= []) : _overlaysByLine;
                 for (int line = Math.Max(0, start.Line); line <= end.Line; line++)
                 {
-                    if (!_rangeDecorationsByLine.TryGetValue(line, out var list))
+                    if (!target.TryGetValue(line, out var list))
                     {
                         list = [];
-                        _rangeDecorationsByLine[line] = list;
+                        target[line] = list;
                     }
                     list.Add(normalized);
                 }
             }
         }
-        _decorationVersion++;
+
+        // Only foreground and underline are recorded into the glyph command list.
+        // Preserve the list identity for each unchanged line, including mixed updates.
+        if (styles is not null && _stylesByLine is not null)
+        {
+            foreach (var (line, next) in styles)
+            {
+                if (_stylesByLine.TryGetValue(line, out var previous) && previous.SequenceEqual(next))
+                    styles[line] = previous;
+            }
+        }
+        _stylesByLine = styles;
         _surface?.Invalidate();
     }
 
     /// <summary>Removes all inline range decorations.</summary>
     public void ClearRangeDecorations()
     {
-        if (_rangeDecorations.Count == 0) return;
-        _rangeDecorations.Clear();
-        _rangeDecorationsByLine.Clear();
-        _decorationVersion++;
+        if (_overlaysByLine.Count == 0 && _stylesByLine is null) return;
+        _overlaysByLine.Clear();
+        _stylesByLine = null;
         _surface?.Invalidate();
     }
 

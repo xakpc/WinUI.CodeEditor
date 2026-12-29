@@ -4,6 +4,7 @@ See [control](editor-control.md), [Release targets](../plans/roadmap.md), and [P
 
 ```powershell
 dotnet test tests -c Release
+dotnet run -c Release --project benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks -- --filter '*' --job short --artifacts .lode/tmp/bench
 dotnet build Xakpc.WinUI.CodeEditor.slnx -p:Platform=x64
 dotnet publish src/Xakpc.WinUI.CodeEditor.Playground -c Release -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false
 pwsh -NoProfile -File scripts/test-playground.ps1
@@ -29,6 +30,15 @@ flowchart TD
 - The test measures five opens after one warm-up. It checks the median time from load to the end of the draw callback. It checks the 99th percentile for cached scroll and edits. Keep the viewport and DPI constant between tests.
 - Draw time includes CPU submission. It does not include compositor presentation. Check 120 Hz input, ClearType at 100%, 150%, and 200% DPI, and system contrast on a display. Check retained memory with a profiler. A managed memory sample cannot prove that all native resources are free.
 - Keep session reports and package test output in `.lode/tmp/`. Do not publish packages during these checks.
+
+## Performance Measurements
+
+- The xUnit test in `tests/PerformanceBenchmarks.cs` reports the best time for each lexer test. It checks the final document length, caret and history counts. The 99th percentile for each of the insert and history samples must be at most 2 ms. The burst must allocate less memory than one full UTF-16 text export. Use BenchmarkDotNet for throughput and allocation measurements. Use the short job for initial checks.
+- The BenchmarkDotNet burst includes the document load and a full syntax state scan. The xUnit burst starts after setup. Both alternate undo and redo of the last change. `DocumentBenchmarks` measures 200 separate undo and redo entries, LF and CRLF loads, wrap counts, offset queries after edits, paste with a zone and a small transaction. `DenseJsonBenchmarks` uses 50,000 and 500,000 numbers.
+- The desktop test loads the same 50,000-line string for the release limit. `MainPage.EditorScenarios.cs` also alternates two documents of equal size in LF and CRLF formats. It compares the allocations for a transaction and a change with `FlushTextSync()`. Each small edit must stay below the cost of a second full text export.
+- The cached scroll test moves one line at a time for 120 steps. The edit test inserts 256 characters without a draw between edits. The timer stops before `DocumentChanged`, `TextChanged`, the next draw and the delayed `Text` update. The desktop test also measures two distant jumps and the time from a wrapped edit through the next draw.
+- The long JSON sample has one key and one long string. The wrapped tests use a line of short numbers. Check for one token pass per visible logical line with a layout miss, bounded row counts during edits and no text layout misses when only highlights change. See the [performance plan](../plans/editor-performance.md).
+- `EditorMetrics.Misses` includes adjacent rows prepared by the dispatcher. Use `DrawMisses` to count only the misses during a draw. A scroll jump can cause more adjacent rows to be prepared after the next draw. Use the first sample after `Draw.Reset()` to measure the requested frame.
 
 ## NuGet Assets
 

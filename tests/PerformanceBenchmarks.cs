@@ -182,9 +182,14 @@ public sealed class PerformanceBenchmarks(ITestOutputHelper output)
         }
         history.Clear();
 
+        int documentSize = doc.TextLength();
+        var editTimes = new double[1000];
+        var historyTimes = new double[500];
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
         long editStart = Stopwatch.GetTimestamp();
-        for (int i = 0; i < 1000; i++)
+        for (int i = 0; i < editTimes.Length; i++)
         {
+            long tick = Stopwatch.GetTimestamp();
             var start = doc.SelectionStart;
             int offset = doc.OffsetOf(start);
             var after = doc.InsertText(start, "x");
@@ -192,12 +197,14 @@ public sealed class PerformanceBenchmarks(ITestOutputHelper output)
             doc.Anchor = after;
             history.RecordStandaloneEdit(offset, "", "x", offset, offset, offset + 1, offset + 1);
             cache.Edited(start.Line, start.Line, 0, start.Line + 40, doc, csLexer);
+            editTimes[i] = Stopwatch.GetElapsedTime(tick).TotalMilliseconds;
         }
         double burstInsertMs = Stopwatch.GetElapsedTime(editStart).TotalMilliseconds;
 
         long undoStart = Stopwatch.GetTimestamp();
-        for (int i = 0; i < 500; i++)
+        for (int i = 0; i < historyTimes.Length; i++)
         {
+            long tick = Stopwatch.GetTimestamp();
             var delta = (i % 2 == 0 ? history.Undo() : history.Redo())!.Value;
             var start = doc.PositionAt(delta.Offset);
             var end = delta.RemoveLength == 0 ? start : doc.PositionAt(delta.Offset + delta.RemoveLength);
@@ -207,10 +214,27 @@ public sealed class PerformanceBenchmarks(ITestOutputHelper output)
             doc.Caret = caret;
             doc.Anchor = delta.Anchor == delta.Caret ? caret : doc.PositionAt(delta.Anchor);
             cache.Edited(start.Line, end.Line, 0, start.Line + 40, doc, csLexer);
+            historyTimes[i] = Stopwatch.GetElapsedTime(tick).TotalMilliseconds;
         }
         double burstUndoMs = Stopwatch.GetElapsedTime(undoStart).TotalMilliseconds;
 
-        output.WriteLine($"Burst Core 50k  | 1,000 inserts: {burstInsertMs,6:F2} ms | 500 undo/redo: {burstUndoMs,6:F2} ms");
-        Assert.True(burstInsertMs >= 0);
+        long burstBytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        static double P99(double[] samples)
+        {
+            Array.Sort(samples);
+            return samples[(int)Math.Ceiling(samples.Length * 0.99) - 1];
+        }
+
+        double editP99 = P99(editTimes), historyP99 = P99(historyTimes);
+        output.WriteLine($"Burst Core 50k  | 1,000 inserts {burstInsertMs:F2} ms (p99 {editP99:F4} ms) | 500 undo/redo {burstUndoMs:F2} ms (p99 {historyP99:F4} ms)");
+        // The portable part alone must fit inside the desktop edit budget.
+        Assert.InRange(editP99, 0, 2.0);
+        Assert.InRange(historyP99, 0, 2.0);
+        // Fail if a single whole-buffer export slips into the measured burst.
+        Assert.True(burstBytes < 2L * documentSize, $"Burst allocated {burstBytes:N0} bytes");
+        Assert.Equal(documentSize + 1_000, doc.TextLength());
+        Assert.Equal(new TextPosition(25_000, 1_000), doc.Caret);
+        Assert.Equal(200, history.UndoCount);
+        Assert.Equal(0, history.RedoCount);
     }
 }

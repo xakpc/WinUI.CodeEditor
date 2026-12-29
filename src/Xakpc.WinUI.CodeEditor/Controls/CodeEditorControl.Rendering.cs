@@ -23,7 +23,8 @@ public sealed partial class CodeEditorControl
 {
     private sealed class Row : IDisposable
     {
-        public int Index, SubRow, InputState, Start, Length, Offset, DecorationVersion;
+        public int Index, SubRow, InputState, Start, Length, Offset;
+        public List<RangeDecoration>? Styles;
         public required string Text;
         public required CanvasTextLayout Layout;
         public required CanvasCommandList Glyphs;
@@ -40,6 +41,8 @@ public sealed partial class CodeEditorControl
 
     private readonly List<SyntaxToken> _tokens = [];
     private readonly List<WrapSlice> _wrapSliceScratch = [];
+    private string? _sliceText;
+    private int _sliceColumns, _sliceTabSize;
     private readonly Color[] _palette = new Color[12];
     private Row?[] _rows = [];
     private readonly Dictionary<(int Line, int SubRow), Row> _wrappedRows = [];
@@ -74,6 +77,8 @@ public sealed partial class CodeEditorControl
     }
 
     internal int LayoutCapacity => _rows.Length;
+    internal int WrappedLayoutCount => _wrappedRows.Count;
+    internal double HorizontalMaximum => Horizontal.Maximum;
     internal bool HasRenderResources => _surface is not null && _format is not null;
     internal int VisibleStart => FirstVisible;
     internal int WidestLayout => _rows.Max(row => row?.Length ?? 0);
@@ -522,8 +527,21 @@ public sealed partial class CodeEditorControl
 
     private void ClearWrappedLayouts()
     {
+        _sliceText = null;
         foreach (var row in _wrappedRows.Values) row.Dispose();
         _wrappedRows.Clear();
+    }
+
+    // Draw, caret, hit testing and navigation all use the same slice boundaries.
+    private void PrepareSlices(string line)
+    {
+        int columns = Math.Max(1, _wrapCols);
+        int tab = TabSize;
+        if (ReferenceEquals(_sliceText, line) && _sliceColumns == columns && _sliceTabSize == tab) return;
+        WordWrapMetrics.ComputeSlices(line, columns, tab, _wrapSliceScratch);
+        _sliceText = line;
+        _sliceColumns = columns;
+        _sliceTabSize = tab;
     }
 
     private void CreateResources(CanvasControl sender, CanvasCreateResourcesEventArgs args) => ResetFormat();
@@ -571,7 +589,6 @@ public sealed partial class CodeEditorControl
             if (remove && count <= 1) _widthCounts.Remove(width);
             else _widthCounts[width] = count + (remove ? -1 : 1);
         }
-        if (_widthCounts.Count == 0) _widthCounts[0] = 1;
     }
 
     private const double ScrollBarThickness = 12;
@@ -764,7 +781,7 @@ public sealed partial class CodeEditorControl
             return new Rect(x, lineTop, _advance, _pitch);
         }
 
-        WordWrapMetrics.ComputeSlices(line, _wrapCols, TabSize, _wrapSliceScratch);
+        PrepareSlices(line);
         var (subRow, localCol) = WordWrapMetrics.FindSubRow(_wrapSliceScratch, pos.Col);
         var slice = _wrapSliceScratch[subRow];
         double wx = TextMetrics.ColToVisualCol(line.AsSpan(slice.Start, slice.Length), localCol, TabSize) * _advance;
@@ -786,7 +803,7 @@ public sealed partial class CodeEditorControl
         }
         else if (WordWrap)
         {
-            WordWrapMetrics.ComputeSlices(_doc.Lines[pos.Line], Math.Max(1, _wrapCols), TabSize, _wrapSliceScratch);
+            PrepareSlices(_doc.Lines[pos.Line]);
             var (subRow, _) = WordWrapMetrics.FindSubRow(_wrapSliceScratch, pos.Col);
             if (_wrappedRows.TryGetValue((pos.Line, subRow), out var wrow) && ReferenceEquals(wrow.Text, _doc.Lines[pos.Line]))
                 vx = ColumnX(wrow, pos.Col);
@@ -875,7 +892,7 @@ public sealed partial class CodeEditorControl
         string line = _doc.Lines[i];
         int state = _syntax.StateAt(i, _lexer);
         if (slot is not null && slot.Index == i && ReferenceEquals(slot.Text, line) &&
-            slot.InputState == state && slot.DecorationVersion == _decorationVersion &&
+            slot.InputState == state && ReferenceEquals(slot.Styles, _stylesByLine?.GetValueOrDefault(i)) &&
             (line.Length <= TextMetrics.WindowThreshold ||
              (slot.Start == 0 || slot.Offset <= firstCol) &&
              (slot.Start + slot.Length == line.Length || slot.Offset + slot.Length >= firstCol + visible)))
@@ -888,11 +905,13 @@ public sealed partial class CodeEditorControl
         slot?.Dispose();
         slot = null;
         var (start, length, offset) = TextMetrics.ComputeHorizontalWindow(line, firstCol, visible, TabSize);
+        PrepareTokens(i, line, state, start, start + length);
         var built = BuildRow(sender, i, 0, line, state, start, length, offset, includeNumber: true);
         return slot = built;
     }
 
-    private Row GetWrappedRow(CanvasControl sender, int i, int subRow, string line, int state, WrapSlice slice)
+    private Row GetWrappedRow(CanvasControl sender, int i, int subRow, string line, int state, WrapSlice slice,
+        int clipEnd, ref bool tokensReady)
     {
         var key = (i, subRow);
         if (_wrappedRows.TryGetValue(key, out var cached) &&
@@ -900,17 +919,33 @@ public sealed partial class CodeEditorControl
             cached.InputState == state &&
             cached.Start == slice.Start &&
             cached.Length == slice.Length &&
-            cached.DecorationVersion == _decorationVersion)
+            ReferenceEquals(cached.Styles, _stylesByLine?.GetValueOrDefault(i)))
         {
             Metrics.Hits++;
             return cached;
         }
 
         Metrics.Misses++;
+        if (!tokensReady)
+        {
+            // Tokenize from the first miss through the last visible slice only once.
+            PrepareTokens(i, line, state, slice.Start, clipEnd);
+            tokensReady = true;
+        }
         cached?.Dispose();
         var built = BuildRow(sender, i, subRow, line, state, slice.Start, slice.Length, 0, includeNumber: false);
         _wrappedRows[key] = built;
         return built;
+    }
+
+    private void PrepareTokens(int i, string line, int state, int start, int end)
+    {
+        Metrics.Tokenizations++;
+        _tokens.Clear();
+        if (line.Length > TextMetrics.WindowThreshold && _lexer is BuiltInSyntaxHighlighter builtIn)
+            builtIn.TokenizeWindow(line, state, _tokens, start, end);
+        else
+            _lexer.TokenizeLine(i, line, state, _tokens);
     }
 
     private Row BuildRow(
@@ -925,11 +960,6 @@ public sealed partial class CodeEditorControl
         bool includeNumber)
     {
         var layout = new CanvasTextLayout(sender, line.Substring(start, length), _format, 1_000_000, (float)_pitch);
-        _tokens.Clear();
-        if (!WordWrap && line.Length > TextMetrics.WindowThreshold && _lexer is BuiltInSyntaxHighlighter builtIn)
-            builtIn.TokenizeWindow(line, state, _tokens, start, start + length);
-        else
-            _lexer.TokenizeLine(i, line, state, _tokens);
 
         var customPalette = _lexer as ISyntaxStylePalette;
         foreach (var token in _tokens)
@@ -969,11 +999,11 @@ public sealed partial class CodeEditorControl
         }
 
         // Apply inline Foreground and Underline RangeDecorations to the text layout.
-        if (_rangeDecorationsByLine.TryGetValue(i, out var lineDecs))
+        var styles = _stylesByLine?.GetValueOrDefault(i);
+        if (styles is not null)
         {
-            foreach (var dec in lineDecs)
+            foreach (var dec in styles)
             {
-                if (dec.Kind is not (DecorationKind.Foreground or DecorationKind.Underline)) continue;
                 int decStart = i == dec.Start.Line ? dec.Start.Col : 0;
                 int decEnd = i == dec.End.Line ? dec.End.Col : line.Length;
                 int a = Math.Max(start, decStart);
@@ -1007,7 +1037,7 @@ public sealed partial class CodeEditorControl
             Start = start,
             Length = length,
             Offset = offset,
-            DecorationVersion = _decorationVersion,
+            Styles = styles,
             Layout = layout,
             Glyphs = glyphs,
             Number = number,
@@ -1051,10 +1081,29 @@ public sealed partial class CodeEditorControl
         }
     }
 
+    private void TrimWrappedLayouts(double scroll, double height)
+    {
+        // A single logical line may have thousands of visual rows. Keep at most
+        // four rows beyond each viewport edge, and release previous text versions.
+        _evictWrappedKeys.Clear();
+        foreach (var (key, row) in _wrappedRows)
+        {
+            double top = _projection.GetLineTop(key.Line) + key.SubRow * _pitch - scroll;
+            if (top + _pitch <= -4 * _pitch || top >= height + 4 * _pitch ||
+                !ReferenceEquals(row.Text, _doc.Lines[key.Line]))
+                _evictWrappedKeys.Add(key);
+        }
+        foreach (var key in _evictWrappedKeys)
+        {
+            if (_wrappedRows.Remove(key, out var row)) row.Dispose();
+        }
+    }
+
     private void Draw(CanvasControl sender, CanvasDrawEventArgs args)
     {
         if (_format is null || _rows.Length == 0 || sender != _surface) return;
         long timestamp = Stopwatch.GetTimestamp();
+        long misses = Metrics.Misses;
         if (_numberCache.Count > 512)
         {
             foreach (var old in _numberCache.Values) old.Dispose();
@@ -1075,6 +1124,7 @@ public sealed partial class CodeEditorControl
         var end = SelectionEnd;
         double scrollX = WordWrap ? 0 : Horizontal.Value;
         bool isLineCursor = SelectionMode == EditorSelectionMode.LineCursor;
+        if (_wrappedRows.Count > 0) TrimWrappedLayouts(scroll, height);
 
         using (scrollX == 0 ? null : ds.CreateLayer(1, new Rect(_gutter, 0, Math.Max(0, width - _gutter), height)))
         {
@@ -1104,12 +1154,17 @@ public sealed partial class CodeEditorControl
                 {
                     string line = _doc.Lines[i];
                     int state = _syntax.StateAt(i, _lexer);
-                    WordWrapMetrics.ComputeSlices(line, Math.Max(1, _wrapCols), TabSize, _wrapSliceScratch);
-                    for (int s = 0; s < _wrapSliceScratch.Count; s++)
+                    PrepareSlices(line);
+                    int firstRow = Math.Max(0, (int)Math.Floor(-lineTop / _pitch));
+                    int lastRow = Math.Min(_wrapSliceScratch.Count - 1, (int)Math.Floor((height - lineTop) / _pitch));
+                    if (firstRow > lastRow) continue;
+                    var lastSlice = _wrapSliceScratch[lastRow];
+                    int clipEnd = lastSlice.Start + lastSlice.Length;
+                    bool tokensReady = false;
+                    for (int s = firstRow; s <= lastRow; s++)
                     {
                         double subY = lineTop + s * _pitch;
-                        if (subY + _pitch < 0 || subY > height) continue;
-                        var row = GetWrappedRow(sender, i, s, line, state, _wrapSliceScratch[s]);
+                        var row = GetWrappedRow(sender, i, s, line, state, _wrapSliceScratch[s], clipEnd, ref tokensReady);
                         DrawRowVisuals(ds, sender, row, i, subY, start, end, 0);
                     }
                 }
@@ -1149,22 +1204,9 @@ public sealed partial class CodeEditorControl
             DrawGutterLanes(ds, sender, first, last, scroll, active);
         }
 
-        if (WordWrap && _wrappedRows.Count > 256)
-        {
-            _evictWrappedKeys.Clear();
-            foreach (var key in _wrappedRows.Keys)
-            {
-                if (key.Line < first - 4 || key.Line > last + 4)
-                    _evictWrappedKeys.Add(key);
-            }
-            foreach (var key in _evictWrappedKeys)
-            {
-                _wrappedRows[key].Dispose();
-                _wrappedRows.Remove(key);
-            }
-        }
-
         PositionCaret();
+        // Adjacent rows prepared by the dispatcher are outside this draw.
+        Metrics.DrawMisses += Metrics.Misses - misses;
         QueueAdjacentRow(first, last);
         Metrics.Draw.Add(Stopwatch.GetElapsedTime(timestamp).TotalMilliseconds);
         Metrics.Frames++;
@@ -1186,7 +1228,7 @@ public sealed partial class CodeEditorControl
         double scrollX)
     {
         // Range highlight decorations (drawn behind selection and text).
-        bool hasLineRangeDecs = _rangeDecorationsByLine.TryGetValue(lineIndex, out var lineDecs);
+        bool hasLineRangeDecs = _overlaysByLine.TryGetValue(lineIndex, out var lineDecs);
         if (hasLineRangeDecs && lineDecs is not null)
         {
             foreach (var dec in lineDecs)

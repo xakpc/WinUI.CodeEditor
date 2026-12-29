@@ -106,30 +106,22 @@ public sealed class EditorDocument
     public void SetText(string text)
     {
         LineEnding = DetectLineEnding(text);
-        text = Normalize(text);
         _lines.Clear();
+        // Split the original string directly. Normalizing CRLF first would allocate
+        // a second document-sized string before allocating the individual lines.
         int maxLen = 0;
-        if (string.IsNullOrEmpty(text))
+        int start = 0;
+        int next;
+        while ((next = text.AsSpan(start).IndexOfAny('\r', '\n')) >= 0)
         {
-            _lines.Add(string.Empty);
+            int end = start + next;
+            _lines.Add(text[start..end]);
+            maxLen = Math.Max(maxLen, next);
+            start = end + 1;
+            if (text[end] == '\r' && start < text.Length && text[start] == '\n') start++;
         }
-        else
-        {
-            int start = 0;
-            for (int i = 0; i < text.Length; i++)
-            {
-                if (text[i] == '\n')
-                {
-                    string seg = text[start..i];
-                    _lines.Add(seg);
-                    if (seg.Length > maxLen) maxLen = seg.Length;
-                    start = i + 1;
-                }
-            }
-            string last = text[start..];
-            _lines.Add(last);
-            if (last.Length > maxLen) maxLen = last.Length;
-        }
+        _lines.Add(text[start..]);
+        maxLen = Math.Max(maxLen, text.Length - start);
 
         Caret = default;
         Anchor = default;
@@ -167,14 +159,14 @@ public sealed class EditorDocument
         }
 
         var sb = new StringBuilder();
-        sb.Append(_lines[start.Line][start.Col..]);
+        sb.Append(_lines[start.Line].AsSpan(start.Col));
         for (int i = start.Line + 1; i < end.Line; i++)
         {
             sb.Append('\n');
             sb.Append(_lines[i]);
         }
         sb.Append('\n');
-        sb.Append(_lines[end.Line][..end.Col]);
+        sb.Append(_lines[end.Line].AsSpan(0, end.Col));
         return sb.ToString();
     }
 

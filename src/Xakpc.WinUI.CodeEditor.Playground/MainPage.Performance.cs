@@ -126,6 +126,8 @@ public sealed partial class MainPage
             editor.Undo();
             Require(editor.GetText() == json, "JSON undo mismatch");
 
+            await CheckEditorScenarios(editor, fixture, Log);
+
             editor.Language = SyntaxLanguage.CSharp;
             editor.LoadText(StressBenchPage.Code(20000));
             old = metrics.Frames;

@@ -27,6 +27,7 @@ public sealed partial class CodeEditorControl : UserControl
     private readonly AccessibilitySettings _accessibility = new();
     private bool _isSyncingTextDp, _focused;
     private int _syncedDocVersion;
+    private string? _pendingExport;
     private int _lastActiveLine;
     private TextPosition _caretDp;
     private const int SyncDebounceMs = 150;
@@ -36,10 +37,7 @@ public sealed partial class CodeEditorControl : UserControl
     private CanvasControl? _surface;
 
     // Programmatic edit transaction state (batches animated/multi-step edits into one undo unit).
-    private bool _inTransaction;
-    private string? _txOriginalText;
-    private int _txOriginalAnchor;
-    private int _txOriginalCaret;
+    private EditTransaction? _transaction;
 
     internal EditorMetrics Metrics { get; } = new();
     internal int SelectionLength => HasSelection ? _doc.OffsetOf(SelectionEnd) - _doc.OffsetOf(SelectionStart) : 0;
@@ -170,13 +168,13 @@ public sealed partial class CodeEditorControl : UserControl
         _loadStart = Stopwatch.GetTimestamp();
         _sync.Stop();
         DismissHover();
-        _inTransaction = false;
-        _txOriginalText = null;
+        _transaction = null;
         _pendingScrollLine = null;
         _pendingScrollZoneId = null;
 
         int oldCount = LineCount;
         _doc.SetText(text);
+        _pendingExport = null;
         _history.Clear();
         _syntax.Reset(LineCount);
         ClearViewZonesInternal(repaint: false);
@@ -199,7 +197,12 @@ public sealed partial class CodeEditorControl : UserControl
     }
 
     /// <summary>Returns current text immediately, including edits pending property synchronization.</summary>
-    public string GetText() => _doc.GetText();
+    public string GetText()
+    {
+        // If a host reads pending text, share that export with the debounce timer.
+        if (_syncedDocVersion == _doc.Version) return _doc.GetText();
+        return _pendingExport ??= _doc.GetText();
+    }
 
     /// <summary>Flushes any pending debounced update to the <see cref="Text"/> dependency property immediately.</summary>
     public void FlushTextSync()
@@ -214,11 +217,9 @@ public sealed partial class CodeEditorControl : UserControl
     /// </summary>
     public void BeginEditTransaction()
     {
-        if (_inTransaction) return;
-        _inTransaction = true;
-        _txOriginalText = _doc.GetText();
-        _txOriginalAnchor = _doc.OffsetOf(_doc.Anchor);
-        _txOriginalCaret = _doc.OffsetOf(_doc.Caret);
+        if (_transaction is not null) return;
+        _sync.Stop();
+        _transaction = new EditTransaction(_doc);
         DismissHover();
     }
 
@@ -227,29 +228,13 @@ public sealed partial class CodeEditorControl : UserControl
     /// </summary>
     public void CommitEditTransaction()
     {
-        if (!_inTransaction) return;
-        string original = _txOriginalText ?? string.Empty;
-        int oldAnchor = _txOriginalAnchor;
-        int oldCaret = _txOriginalCaret;
-        _inTransaction = false;
-        _txOriginalText = null;
-
-        string current = _doc.GetText();
-        if (!string.Equals(original, current, StringComparison.Ordinal))
-        {
-            (int prefix, int suffix) = CommonEdges(original, current);
-            int oldMidLen = original.Length - prefix - suffix;
-            string oldMid = original.Substring(prefix, oldMidLen);
-            string newMid = current.Substring(prefix, current.Length - prefix - suffix);
-            int newAnchor = _doc.OffsetOf(_doc.Anchor);
-            int newCaret = _doc.OffsetOf(_doc.Caret);
-            _history.RecordStandaloneEdit(prefix, oldMid, newMid, oldAnchor, oldCaret, newAnchor, newCaret);
-        }
-
+        if (_transaction is not { } transaction) return;
+        _transaction = null;
+        var change = transaction.Commit(_doc, _history);
         FlushTextSync();
         SyncGutterWidgets();
         SyncViewZones();
-        DocumentChanged?.Invoke(this, new DocumentChangedEventArgs(0, Math.Max(0, LineCount - 1), 0, isWholeDocumentLoad: false));
+        DocumentChanged?.Invoke(this, change);
         TextChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -267,35 +252,12 @@ public sealed partial class CodeEditorControl : UserControl
         start = _doc.Clamp(start);
         end = _doc.Clamp(end);
         if (end < start) (start, end) = (end, start);
-        if (start == end && string.IsNullOrEmpty(text)) return;
-
-        long timestamp = Stopwatch.GetTimestamp();
-        text = EditorDocument.Normalize(text ?? string.Empty);
-        int count = LineCount;
-        int offset = _doc.OffsetOf(start);
-        int anchor = _doc.Anchor == start ? offset : _doc.OffsetOf(_doc.Anchor);
-        int caret = HasSelection ? _doc.OffsetOf(_doc.Caret) : anchor;
-        string removed = recordUndo && !_inTransaction ? _doc.GetTextInRange(start, end) : string.Empty;
-
-        UpdateWidths(start.Line, end.Line, false, remove: true);
-        _doc.DeleteRange(start, end);
-        var after = _doc.InsertText(start, text);
-        _doc.Caret = newCaret is { } nc ? _doc.Clamp(nc) : after;
-        _doc.Anchor = newAnchor is { } na ? _doc.Clamp(na) : _doc.Caret;
-
-        if (recordUndo && !_inTransaction)
-        {
-            int anchorAfter = newAnchor is null ? offset + text.Length : _doc.OffsetOf(_doc.Anchor);
-            int caretAfter = newCaret is null ? offset + text.Length : _doc.OffsetOf(_doc.Caret);
-            _history.RecordStandaloneEdit(offset, removed, text, anchor, caret, anchorAfter, caretAfter);
-        }
-
-        CommitEdit(start.Line, end.Line, LineCount - count, timestamp, suppressHostSync: _inTransaction);
+        ApplyRangeEdit(start, end, text ?? string.Empty, standalone: true, recordUndo, newAnchor, newCaret);
     }
 
     private void ScheduleSync()
     {
-        if (!IsLoaded || _syncedDocVersion == _doc.Version) return;
+        if (_transaction is not null || !IsLoaded || _syncedDocVersion == _doc.Version) return;
         _lastEditTick = Environment.TickCount64;
         if (!_sync.IsRunning)
         {
@@ -306,7 +268,7 @@ public sealed partial class CodeEditorControl : UserControl
 
     private void OnSyncTick()
     {
-        if (_syncedDocVersion == _doc.Version) return;
+        if (_transaction is not null || _syncedDocVersion == _doc.Version) return;
         long elapsed = Environment.TickCount64 - _lastEditTick;
         if (elapsed < SyncDebounceMs - 5)
         {
@@ -320,8 +282,10 @@ public sealed partial class CodeEditorControl : UserControl
     private void SyncText()
     {
         if (_syncedDocVersion == _doc.Version) return;
+        string text = GetText();
+        _pendingExport = null;
         _syncedDocVersion = _doc.Version;
-        SetTextValue(GetText());
+        SetTextValue(text);
     }
 
     private void SetTextValue(string text)
@@ -338,46 +302,69 @@ public sealed partial class CodeEditorControl : UserControl
     private void ApplyUserRangeEdit(TextPosition start, TextPosition end, string text, bool standalone,
         TextPosition? newAnchor = null, TextPosition? newCaret = null)
     {
-        if (IsReadOnly || IsInputLocked || (start == end && text.Length == 0)) return;
+        if (IsReadOnly || IsInputLocked) return;
+        ApplyRangeEdit(start, end, text, standalone, recordUndo: true, newAnchor, newCaret);
+    }
+
+    private void ApplyRangeEdit(TextPosition start, TextPosition end, string text, bool standalone,
+        bool recordUndo, TextPosition? newAnchor, TextPosition? newCaret)
+    {
+        if (start == end && text.Length == 0) return;
         long timestamp = Stopwatch.GetTimestamp();
         text = EditorDocument.Normalize(text);
         int count = LineCount;
-        int offset = _doc.OffsetOf(start);
-        int anchor = _doc.Anchor == start ? offset : _doc.OffsetOf(_doc.Anchor);
-        int caret = HasSelection ? _doc.OffsetOf(_doc.Caret) : anchor;
-        string removed = _doc.GetTextInRange(start, end);
+        recordUndo &= _transaction is null;
+        int offset = recordUndo ? _doc.OffsetOf(start) : 0;
+        int anchor = !recordUndo || _doc.Anchor == start ? offset : _doc.OffsetOf(_doc.Anchor);
+        int caret = recordUndo && HasSelection ? _doc.OffsetOf(_doc.Caret) : anchor;
+        string removed = recordUndo ? _doc.GetTextInRange(start, end) : string.Empty;
+
         UpdateWidths(start.Line, end.Line, false, remove: true);
-        _doc.DeleteRange(start, end);
-        var after = _doc.InsertText(start, text);
-        _doc.Caret = newCaret ?? after;
-        _doc.Anchor = newAnchor ?? _doc.Caret;
-        int anchorAfter = newAnchor is null ? offset + text.Length : _doc.OffsetOf(_doc.Anchor);
-        int caretAfter = newCaret is null ? offset + text.Length : _doc.OffsetOf(_doc.Caret);
-        if (standalone)
-            _history.RecordStandaloneEdit(offset, removed, text, anchor, caret, anchorAfter, caretAfter);
+        TextPosition after;
+        if (_transaction is { } transaction)
+        {
+            after = transaction.Replace(_doc, start, end, text);
+        }
         else
-            _history.RecordEdit(offset, removed, text, anchor, caret, anchorAfter, caretAfter);
-        CommitEdit(start.Line, end.Line, LineCount - count, timestamp);
+        {
+            _doc.DeleteRange(start, end);
+            after = _doc.InsertText(start, text);
+        }
+        _doc.Caret = newCaret is { } nc ? _doc.Clamp(nc) : after;
+        _doc.Anchor = newAnchor is { } na ? _doc.Clamp(na) : _doc.Caret;
+        if (recordUndo)
+        {
+            int caretAfter = _doc.Caret == after ? offset + text.Length : _doc.OffsetOf(_doc.Caret);
+            int anchorAfter = HasSelection ? _doc.OffsetOf(_doc.Anchor) : caretAfter;
+            if (standalone)
+                _history.RecordStandaloneEdit(offset, removed, text, anchor, caret, anchorAfter, caretAfter);
+            else
+                _history.RecordEdit(offset, removed, text, anchor, caret, anchorAfter, caretAfter);
+        }
+        CommitEdit(start.Line, end.Line, LineCount - count, timestamp, suppressHostSync: _transaction is not null);
     }
 
     private void CommitEdit(int first, int oldEnd, int delta, long timestamp, bool suppressHostSync = false)
     {
+        _pendingExport = null;
+        // Restore the width counts before a hover callback or custom lexer can query the view.
+        int newEnd = oldEnd + delta;
+        UpdateWidths(first, newEnd, false);
         DismissHover();
         _desiredVisualCol = null;
         _pendingHighSurrogate = null;
         _projection.ApplyLineDelta(first, oldEnd, delta);
         if (WordWrap && _wrapCols > 0)
         {
-            int lastUpdated = Math.Min(LineCount - 1, oldEnd + Math.Max(0, delta));
-            for (int i = first; i <= lastUpdated; i++)
+            for (int i = first; i <= newEnd; i++)
                 _projection.SetVisualRowCount(i, WordWrapMetrics.CountWrappedRows(_doc.Lines[i], _wrapCols, TabSize));
             if (delta != 0) ClearWrappedLayouts();
         }
         if (delta != 0)
             ShiftDecorationsAndZones(first, oldEnd, delta);
         _syntax.Edited(first, oldEnd, delta, LastVisible, _doc, _lexer);
-        UpdateWidths(first, Math.Min(LineCount - 1, oldEnd + Math.Max(0, delta)), false);
-        _boundsValid = false;
+        // Custom gutters may bind widgets to the edited text even at the same width.
+        if (WordWrap || _customGutterLanes is not null) _boundsValid = false;
         UpdateBounds(repaint: false);
         NotifySelection();
         if (!suppressHostSync)
@@ -406,28 +393,5 @@ public sealed partial class CodeEditorControl : UserControl
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         if (SelectionMode == EditorSelectionMode.LineCursor && prevActive != active)
             LineCursorChanged?.Invoke(this, new LineCursorChangedEventArgs(prevActive, active));
-    }
-
-    private static (int PrefixLength, int SuffixLength) CommonEdges(string current, string target)
-    {
-        int prefix = 0;
-        int shared = Math.Min(current.Length, target.Length);
-        while (prefix < shared && current[prefix] == target[prefix]) prefix++;
-        if (prefix > 0 && prefix < current.Length && prefix < target.Length &&
-            (char.IsHighSurrogate(current[prefix - 1]) || char.IsHighSurrogate(target[prefix - 1])))
-            prefix--;
-
-        int suffix = 0;
-        int maxSuffix = shared - prefix;
-        while (suffix < maxSuffix && current[current.Length - suffix - 1] == target[target.Length - suffix - 1])
-            suffix++;
-        int cs = current.Length - suffix;
-        int ts = target.Length - suffix;
-        if (suffix > 0 &&
-            ((cs < current.Length && char.IsLowSurrogate(current[cs])) ||
-             (ts < target.Length && char.IsLowSurrogate(target[ts]))))
-            suffix--;
-
-        return (prefix, suffix);
     }
 }

@@ -11,8 +11,11 @@ string text = editor.GetText();
 
 ```mermaid
 flowchart LR
-    Input --> ApplyUserRangeEdit --> History
-    ApplyUserRangeEdit --> CommitEdit
+    Input --> ApplyUserRangeEdit --> ApplyRangeEdit
+    ReplaceRange --> ApplyRangeEdit
+    ApplyRangeEdit --> History
+    ApplyRangeEdit --> EditTransaction --> History
+    ApplyRangeEdit --> CommitEdit
     History --> Restore --> CommitEdit
     CommitEdit --> SyntaxStateCache
     CommitEdit --> Viewport
@@ -28,6 +31,21 @@ flowchart LR
 - `TextChanged` reports a change immediately. Read `GetText()` for the current value. The `Text` property updates after 150 ms of inactivity.
 - Selection endpoints are UTF-16 positions. The end is exclusive.
 - Read-only mode blocks user edits, undo, and redo. Hosts can still load documents.
+
+## Transactions
+
+`BeginEditTransaction` starts an [edit journal](text-and-undo.md) and stops the text timer. All replacements in the transaction update the view. The journal includes replacements with `recordUndo: false`. Undo and redo are unavailable during the transaction. Commit makes one undo entry if the text changed. It updates the text property and sends one `DocumentChanged` event with the old range and the net change in line count. A load cancels the transaction.
+
+```csharp
+editor.LoadText("A\r\nBC");
+editor.BeginEditTransaction();
+editor.ReplaceRange(new(1, 0), new(1, 1), "X");
+editor.CommitEditTransaction();
+editor.Undo();
+// The result is "A\r\nBC".
+```
+
+`GetText()` stores an export of a pending edit for the next property update. An edit, a load or a change to the line ending removes this copy. The control releases its reference when it updates the property.
 
 ## Source Files
 
@@ -61,6 +79,22 @@ The control defaults to an opaque Fluent system surface with ClearType text anti
 
 ## Scroll Bounds
 
-The editor counts lines by display width. Remove the old widths before an edit or history change. Add the replacement widths in `CommitEdit`. Use the largest key for horizontal scroll. This keeps the range correct when the longest line becomes shorter. Reset all counts after a tab size change. `UpdateBounds` caches its layout inputs (`LineCount`, widest column count, viewport size, metrics, and gutter toggle) and skips XAML `ScrollBar` updates when unchanged. `CommitEdit` coalesces bounds updates, caret visibility checks, and canvas invalidation to one repaint per edit, and `ScheduleSync` tracks the last edit timestamp so rapid bursts avoid restarting the debounce timer on every keystroke.
+The editor counts lines by display width. It removes the old widths before an edit or a history change. It uses the largest key for horizontal scroll. A tab size change resets the counts.
+
+Add widths and update wrap counts only through `oldEnd + delta`. A negative delta moves the end towards the start. A larger range counts some unchanged lines twice. Test a line join followed by a change to the longest remaining line.
+
+`CommitEdit` restores width counts before callbacks. `UpdateBounds` skips scroll bar updates if the inputs are the same on an unwrapped edit with the default gutter. A custom gutter can use the edited text to update a widget. Wrapped edits can change the height without a change to the number of lines. Both cases require a bounds update. `ScheduleSync` uses the last edit time to avoid a timer restart for each keystroke.
 
 The vertical and horizontal scroll bars overlay the viewport edges with `IndicatorMode="MouseIndicator"`. Each scroll bar stays collapsed until its content exceeds the viewport. The horizontal bar starts after the gutter, and both bars leave a 12 DIP corner gap when shown together.
+
+## Wrapped Rows
+
+`PrepareSlices` reuses the last slice list for the same line string, column limit and tab size. Drawing, caret placement, hit tests and keyboard navigation use this list. `WordWrapMetrics` uses one row if the UTF-16 length fits and the line has no tab. For printable ASCII without spaces, it calculates breaks at the column limit. Other inputs use the text element and tab rules.
+
+`Draw` calculates the first and last visible sub-row from the pitch. On the first layout miss for a logical line it prepares tokens through the end of the last visible row. Other misses on that line reuse these tokens. A built-in grammar uses a window above `TextMetrics.WindowThreshold`. A custom highlighter receives the full logical line and input state.
+
+The cache uses the logical line and sub-row as the key. Before drawing, `TrimWrappedLayouts` removes rows with an old line string or more than four rows outside the viewport. Distance in logical lines alone cannot limit memory for a single long line.
+
+## Range Decorations
+
+Highlights and squiggles are overlays. Changes to them require a draw. Only foreground colors and underlines affect the recorded glyphs. `SetRangeDecorations` keeps the style list for each unchanged line. A row checks this list by reference. Removal of the last style on a line also causes a layout miss.

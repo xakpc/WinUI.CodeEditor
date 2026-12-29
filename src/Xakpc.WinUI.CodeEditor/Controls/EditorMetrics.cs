@@ -7,10 +7,17 @@ internal sealed class EditorMetrics
         private readonly double[] _values = new double[512];
         private readonly double[] _sorted = new double[512];
         private int _index, _count;
+        public double First { get; private set; }
+        public long FirstTimestamp { get; private set; }
         public double Last { get; private set; }
 
         public void Add(double value)
         {
+            if (_count == 0)
+            {
+                First = value;
+                FirstTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
             Last = value;
             _values[_index] = value;
             _index = (_index + 1) % _values.Length;
@@ -33,7 +40,7 @@ internal sealed class EditorMetrics
 
     public Samples Draw { get; } = new();
     public Samples Commit { get; } = new();
-    public long Frames, Hits, Misses;
+    public long Frames, Hits, Misses, DrawMisses, Tokenizations;
     public double Open;
     public double HitRate => 100.0 * Hits / Math.Max(1, Hits + Misses);
 }

@@ -7,6 +7,53 @@ namespace Xakpc.WinUI.CodeEditor.Tests;
 
 public sealed class ProjectionAndWrapTests
 {
+    [Theory]
+    [InlineData(50_000)]
+    [InlineData(500_000)]
+    public void DenseJsonWindowMatchesFullTokensAndWrapBoundaries(int values)
+    {
+        string line = "[" + string.Join(',', Enumerable.Repeat("1", values)) + "]";
+        var slices = new List<WrapSlice>();
+        WordWrapMetrics.ComputeSlices(line, 81, 4, slices);
+        Assert.Equal((line.Length + 80) / 81, slices.Count);
+        Assert.Equal(slices.Count, WordWrapMetrics.CountWrappedRows(line, 81, 4));
+        for (int i = 0; i < slices.Count; i++)
+        {
+            int width = Math.Min(81, line.Length - i * 81);
+            Assert.Equal(new WrapSlice(i * 81, width, width), slices[i]);
+            Assert.Equal((i, 0), WordWrapMetrics.FindSubRow(slices, i * 81));
+        }
+
+        var all = new List<SyntaxToken>();
+        var visible = new List<SyntaxToken>();
+        int start = slices[slices.Count / 2].Start;
+        int end = start + 18 * 81;
+        var lexer = BuiltInSyntaxHighlighter.For(SyntaxLanguage.Json);
+        lexer.TokenizeLine(0, line, 0, all);
+        lexer.TokenizeWindow(line, 0, visible, start, end);
+        Assert.Equal(values, all.Count);
+        Assert.Equal(all.Where(t => t.Start < end && t.Start + t.Length > start), visible);
+    }
+
+    [Fact]
+    public void WrapRowCountMatchesSlicesForTabsUnicodeAndAscii()
+    {
+        var slices = new List<WrapSlice>();
+        foreach (string text in new[] { "", "a\tb", "e\u0301漢字", "a 😀b c", "\t\t\t", "01234*()[]", "  a   bcde  f " })
+        {
+            for (int width = 1; width <= 24; width++)
+            {
+                WordWrapMetrics.ComputeSlices(text, width, 8, slices);
+                Assert.Equal(slices.Count, WordWrapMetrics.CountWrappedRows(text, width, 8));
+                for (int col = 0; col <= text.Length; col++)
+                {
+                    int expected = slices.FindLastIndex(s => s.Start <= col);
+                    Assert.Equal((expected, col - slices[expected].Start), WordWrapMetrics.FindSubRow(slices, col));
+                }
+            }
+        }
+    }
+
     [Fact]
     public void SyntaxToken_PreservesCompactStructSize_AndDefaults()
     {

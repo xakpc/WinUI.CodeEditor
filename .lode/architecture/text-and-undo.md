@@ -58,7 +58,15 @@ if (history.Undo() is EditDelta delta)
 - **Ordered selection**: `SelectionStart` is `min(Caret, Anchor)`, `SelectionEnd` is `max(Caret, Anchor)`, and `HasSelection` is `Caret != Anchor`.
 - **Incremental `MaxLineLength`**: `InsertText` and `DeleteRange` update `_maxLineLength` over touched lines only. A full scan runs lazily only when a longest line shrinks.
 - **In-place delta apply**: `ApplyDelta(offset, removeLength, insertText)` edits only the lines touched by an `EditDelta` without flattening the buffer.
-- **Block Fenwick offset index**: `EditorDocument` maintains a lazy 1-indexed Fenwick tree over 64-line block weights (`line.Length + 1`). Same-line edits update the tree in O(log B) time. Multi-line edits mark the index dirty for O(N) lazy rebuild on the next offset query. `TextLength()` runs in O(1), and `OffsetOf` / `PositionAt` run in O(log B + 64) time.
+- **Block Fenwick offset index**. Each block contains up to 64 lines. Each line has a weight of `line.Length + 1`. Let N be the line count and B be the block count. A load or a change to the number of lines makes the index invalid. The first call to `EnsureOffsetIndex()` then reads all N lines. This includes a call from `TextLength()`. With a valid index, `TextLength()` takes O(1) time. `OffsetOf` and `PositionAt` take O(log B + 64) time. An edit on one line updates a valid index in O(log B) time.
+
+## Transaction Journal
+
+`Core/EditTransaction.cs` saves the initial selection offsets and line count. It tracks the range of changed text in current coordinates. Before a replacement, it saves any original text that extends the range to the left or right. It moves the end to its new position after the edit. The text outside the range stays unchanged.
+
+Commit reads the final range. It uses LF units for both sides of the [control](editor-control.md) undo entry. A small change needs no full document comparison. Two distant changes include the text between them because one history entry describes one continuous range. The old last line equals the final last line of the change minus the net line count change.
+
+`EditorDocument.SetText` splits the input at LF, CRLF and single CR characters in one pass. It does not make a normalized copy of the input. This avoids a temporary string the size of the document for CRLF files.
 
 ## EditHistory Contracts
 
@@ -75,6 +83,6 @@ if (history.Undo() is EditDelta delta)
 ## Rationale and Lessons Learned
 
 - **Arena memory bound**: Storing full document copies on each keystroke wastes memory and stalls large files. The `char[]` arena bounds retained undo text to `maxUndoChars` (`2,000,000` chars, about 4 MB) while keeping at least one undo entry. `DropOldest` defers arena compaction until `EnsureUndo` or `EnforceMemoryBudget` needs space, and `IsSingleGrapheme` fast-paths single ASCII characters.
-- **Offset index scaling**: The 64-line block Fenwick tree keeps `OffsetOf` and `PositionAt` fast (sub-millisecond across 1,500 burst edits and undo/redo operations at line 25,000 of a 50,000-line file) without replacing `List<string>` line storage.
+- **Offset index tests**. Test a character insertion and a line break separately. A line break can make the next offset query read the full document. A series of character insertions on one line does not measure this cost. See [verification](verification.md).
 - **Line endings**. Pass the source text directly to `SetText`. Early normalization loses the original CRLF setting. `GetText()` uses the stored setting unless the caller specifies a separator.
 - **Navigation**. `TextMetrics` maps UTF-16 offsets to tab stops. It uses text elements for movement. Backspace can remove a final combining mark. A window includes 64 extra columns on each side of a long line.
