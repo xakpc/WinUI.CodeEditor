@@ -54,6 +54,7 @@ public sealed partial class MainPage
             Require(workbench.Surface.Language == SyntaxLanguage.Python, "Search did not select the requested language");
             await CheckFindBar(workbench);
             Log("Verified find bar");
+            await MeasureFind(workbench, Log);
             workbench.Surface.Insert("# sample");
             new SourceDialog(workbench).CheckFiles();
             Open(Gallery.Settings);

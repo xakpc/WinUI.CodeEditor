@@ -464,6 +464,49 @@ public sealed partial class MainPage
         Require(!bar.IsOpen && editor.FocusState != Microsoft.UI.Xaml.FocusState.Unfocused, "Close did not return focus");
     }
 
+    // Call = the command on the UI thread. Drawn = from the command to the end of the next draw callback.
+    private static async Task MeasureFind(WorkbenchPage page, Action<string> log)
+    {
+        var editor = page.Surface;
+        var bar = page.Search;
+        foreach (var (name, text, query) in new[]
+        {
+            ("sample", Samples.For(SyntaxLanguage.Markdown), "the"),
+            ("50k lines, near matches", StressBenchPage.Code(50000), "int"),
+            ("50k lines, far matches", StressBenchPage.Code(50000), "999 *")
+        })
+        {
+            editor.LoadText(text);
+            editor.Select(editor.FindAll(query)[0].Start, editor.FindAll(query)[0].End);
+            long open = Stopwatch.GetTimestamp();
+            bar.Open();
+            double opened = Stopwatch.GetElapsedTime(open).TotalMilliseconds;
+            await Task.Delay(100);
+            foreach (bool next in new[] { true, false })
+            {
+                var calls = new List<double>();
+                var drawn = new List<double>();
+                for (int i = 0; i < 24; i++)
+                {
+                    await Task.Delay(20 + i % 5);
+                    long frame = editor.Metrics.Frames;
+                    editor.Metrics.Draw.Reset();
+                    long start = Stopwatch.GetTimestamp();
+                    if (next) bar.FindNext();
+                    else bar.FindPrevious();
+                    double call = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    await WaitForDraw(editor, frame, "find");
+                    if (i < 2) continue;
+                    calls.Add(call);
+                    drawn.Add(Stopwatch.GetElapsedTime(start, editor.Metrics.Draw.FirstTimestamp).TotalMilliseconds);
+                }
+                log($"Find {(next ? "next" : "previous")}, {name}: call median {Median(calls):F3} max {calls.Max():F3} ms, " +
+                    $"drawn median {Median(drawn):F2} max {drawn.Max():F2} ms, bar opened in {opened:F1} ms, {bar.Status}");
+            }
+            bar.Close();
+        }
+    }
+
     private static async Task CheckDecorations(CodeEditorControl editor, Action<string> log)
     {
         var color = Color.FromArgb(110, 234, 179, 8);

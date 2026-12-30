@@ -41,6 +41,7 @@ dotnet build src/Xakpc.WinUI.CodeEditor.Playground -c Debug -p:Platform=x64 --no
 - The script disables MSIX output. Visual Studio can write `UapAppxPackageBuildMode=StoreOnly` to the `.csproj.user` file, and that mode makes a package during each Release publish.
 - `CheckHoverAndGutter` calls `ScheduleHover` directly to test the hover range. It checks the focus property of gutter widgets, but it does not send pointer input. Click a `Run` button in the HTTP runner and type to check focus.
 - `CheckSearch` tests the [search](search.md) contracts and undo after replace all. `CheckFindBar` calls the methods of the bar, but it does not send keys. Press Ctrl+F, F3, Shift+F3, Enter and Escape in Workbench to check the shortcuts.
+- `MeasureFind` measures the find commands of the Workbench bar on a small sample and on 50,000 lines. It reports the call time and the time to the end of the next draw. It has no limit. Compare the result with the [search](search.md) contracts before you change `Select` or the decoration layers.
 - `CheckAutomation` uses the peer in the app process. It does not test the speech of a reader. Use Narrator for that check.
 - Single open times vary between approximately 10 and 16 ms on one computer. To compare two builds, alternate at least four runs of each build.
 - The test measures five opens after one warm-up. It checks the median time from load to the end of the draw callback. It checks the 99th percentile for cached scroll and edits. Keep the viewport and DPI constant between tests.
