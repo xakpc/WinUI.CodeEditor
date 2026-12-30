@@ -15,6 +15,8 @@ public sealed partial class CodeEditorControl
     private char? _pendingHighSurrogate;
     private bool _suppressCharacter;
     private uint? _pointer;
+    // Also set for gutter marker clicks and host-handled presses, which do not start a drag.
+    private uint? _handledPress;
     private int _clicks, _lineAnchor;
     private bool _lineDrag;
     private Point _lastClick, _dragPoint;
@@ -36,7 +38,7 @@ public sealed partial class CodeEditorControl
             SetHoveredLine(-1);
             SetEditorCursor(InputSystemCursorShape.IBeam);
         };
-        Overlay.PointerReleased += (_, e) => { if (_pointer == e.Pointer.PointerId) StopDrag(); };
+        Overlay.PointerReleased += Release;
         Overlay.PointerCaptureLost += (_, _) => StopDrag();
         Overlay.PointerCanceled += (_, _) => StopDrag();
         PointerWheelChanged += Wheel;
@@ -274,6 +276,8 @@ public sealed partial class CodeEditorControl
 
     private void Press(object sender, PointerRoutedEventArgs args)
     {
+        // A release outside the editor can leave an old value.
+        if (_pointer is null) _handledPress = null;
         if (IsInputLocked) return;
         var point = args.GetCurrentPoint(Overlay);
         if (!point.Properties.IsLeftButtonPressed || _pointer is not null) return;
@@ -284,6 +288,7 @@ public sealed partial class CodeEditorControl
         if (TryHandleGutterMarkerClick(pt))
         {
             args.Handled = true;
+            _handledPress = args.Pointer.PointerId;
             return;
         }
 
@@ -295,12 +300,13 @@ public sealed partial class CodeEditorControl
             if (previewArgs.Handled)
             {
                 args.Handled = true;
+                _handledPress = args.Pointer.PointerId;
                 return;
             }
         }
 
         args.Handled = true;
-        _pointer = args.Pointer.PointerId;
+        _pointer = _handledPress = args.Pointer.PointerId;
         Overlay.CapturePointer(args.Pointer);
         _dragPoint = pt;
         long now = Environment.TickCount64;
@@ -321,6 +327,17 @@ public sealed partial class CodeEditorControl
             Select(new(pos.Line, start), new(pos.Line, end));
         }
         else Move(pos, extend);
+    }
+
+    private void Release(object sender, PointerRoutedEventArgs args)
+    {
+        if (_handledPress == args.Pointer.PointerId)
+        {
+            // If the release stays unhandled, the root ScrollViewer takes the focus that the press set.
+            _handledPress = null;
+            args.Handled = true;
+        }
+        if (_pointer == args.Pointer.PointerId) StopDrag();
     }
 
     private void SelectLines(int line)

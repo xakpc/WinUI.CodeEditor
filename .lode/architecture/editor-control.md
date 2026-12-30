@@ -74,6 +74,7 @@ editor.HoverRequested += (_, e) =>
 - The range also applies if `Content` is null. A host that shows its own card gets the same behavior.
 - If the pointer returns to the range before the delay ends, `ScheduleHover` removes the pending request.
 - `GutterWidgetLayer` sets `AllowFocusOnInteraction` to false, and its widgets inherit the value. A click thus keeps focus in the editor. `PressGutterWidget` moves focus to the editor if a different element had it.
+- If the editor handles a press, it also handles the release of the same pointer. If the release stays unhandled, the root `ScrollViewer` of WinUI takes the focus from the editor. This rule includes gutter marker clicks and presses that a `PreviewPositionPressed` handler consumes. A right-button release stays unhandled for the context menu.
 - A host sets `AllowFocusOnInteraction` to true on a widget that needs focus. The Tab key can always move focus to a widget. The editor ignores keys while a child widget has focus.
 - A `LineNumberGutterLane` without a provider reserves two digits, the same as the default gutter. `ILineNumberProvider.MinDigits` replaces this value.
 
