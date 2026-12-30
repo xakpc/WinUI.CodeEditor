@@ -57,5 +57,31 @@
                 </StackPanel>
             </controls:ControlExample.Output>
         </controls:ControlExample>
+
+        <controls:ControlExample x:Name="FindExample" HeaderText="Find and replace"
+                                 XamlSource="Navigation_Find.xaml.txt"
+                                 CSharpSource="Navigation_Find.cs.txt">
+            <code:CodeEditorControl x:Name="FindEditor" Height="360"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                                    Language="CSharp" AutomationProperties.Name="Find and replace editor" />
+            <controls:ControlExample.Options>
+                <StackPanel Spacing="12">
+                    <TextBox x:Name="FindBox" Header="Find" Text="star" />
+                    <TextBox x:Name="ReplaceBox" Header="Replace with" Text="planet" />
+                    <CheckBox x:Name="MatchCaseBox" Content="Match case" />
+                    <CheckBox x:Name="WholeWordBox" Content="Whole word" />
+                    <Button x:Name="FindPreviousButton" Content="Previous" HorizontalAlignment="Stretch" />
+                    <Button x:Name="FindNextButton" Content="Next" HorizontalAlignment="Stretch" />
+                    <Button x:Name="ReplaceAllButton" Content="Replace all" HorizontalAlignment="Stretch" />
+                    <Button x:Name="UndoReplaceButton" Content="Undo" HorizontalAlignment="Stretch" />
+                </StackPanel>
+            </controls:ControlExample.Options>
+            <controls:ControlExample.Output>
+                <TextBlock x:Name="FindOutput" TextWrapping="Wrap" Style="{StaticResource SampleCaptionStyle}" />
+            </controls:ControlExample.Output>
+            <controls:ControlExample.Substitutions>
+                <controls:ControlExampleSubstitution x:Name="SubFindOptions" Key="Options" Value="FindOptions.None" />
+            </controls:ControlExample.Substitutions>
+        </controls:ControlExample>
     </StackPanel>
 </Page>

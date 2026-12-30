@@ -42,7 +42,7 @@ A host can search more than one editor or file. It also has its own style, text 
 
 ## Replace
 
-Use a transaction and replace from the last match to the first. The earlier positions stay valid, and the result is one undo entry.
+Use a transaction and replace from the last match to the first. The earlier positions stay valid, and the result is one undo entry. The "Find and replace" card on the `NavigationPage` of the Playground shows this with the smallest amount of code.
 
 ## Host find bar
 

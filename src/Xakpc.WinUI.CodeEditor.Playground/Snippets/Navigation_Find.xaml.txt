@@ -1,0 +1,3 @@
+<TextBox x:Name="FindBox" Header="Find" />
+<TextBox x:Name="ReplaceBox" Header="Replace with" />
+<code:CodeEditorControl x:Name="Editor" />

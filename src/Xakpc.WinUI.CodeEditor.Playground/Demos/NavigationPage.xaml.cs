@@ -18,12 +18,27 @@ public sealed partial class NavigationPage : Page
     private static readonly string LongCode = string.Join('\n', Enumerable.Range(1, 500).Select(i =>
         $"int value{i} = Compute({i}); // line {i}"));
 
+    private const string FindCode = """
+        // Star catalog
+        var star = new Star("Vega", 0.03);
+        var stars = new List<Star> { star };
+
+        foreach (var star in stars)
+        {
+            Console.WriteLine($"{star.Name} is a bright star.");
+        }
+
+        // starlight and stardust also contain the word.
+        """;
+
     // Top to bottom. The two cards on line 3 use Order, not the order in which they are added.
     private readonly List<ViewZone> _cards = [];
     private int _reloads;
+    private IReadOnlyList<TextRange> _matches = [];
 
     internal CodeEditorControl CursorSurface => CursorEditor;
     internal CodeEditorControl ScrollSurface => ScrollEditor;
+    internal CodeEditorControl FindSurface => FindEditor;
 
     public NavigationPage()
     {
@@ -46,6 +61,16 @@ public sealed partial class NavigationPage : Page
         ScrollEditor.ViewChanged += (_, _) => UpdateScrollOutput();
         ScrollEditor.SelectionChanged += (_, _) => UpdateScrollOutput();
         UpdateScrollOutput();
+
+        FindBox.TextChanged += (_, _) => Search();
+        MatchCaseBox.Click += (_, _) => Search();
+        WholeWordBox.Click += (_, _) => Search();
+        FindNextButton.Click += (_, _) => FindMatch(1);
+        FindPreviousButton.Click += (_, _) => FindMatch(-1);
+        ReplaceAllButton.Click += (_, _) => ReplaceAll();
+        UndoReplaceButton.Click += (_, _) => FindEditor.Undo();
+        FindEditor.TextChanged += (_, _) => Search();
+        FindEditor.LoadText(FindCode);
     }
 
     private void RebuildCards()
@@ -114,6 +139,43 @@ public sealed partial class NavigationPage : Page
         ScrollOutput.Text = $"VerticalOffset {ScrollEditor.VerticalOffset:F0} of {ScrollEditor.ScrollableHeight:F0}";
         var caret = ScrollEditor.CaretPosition;
         OffsetOutput.Text = $"Caret line {caret.Line + 1}, column {caret.Col + 1}. GetOffset: {ScrollEditor.GetOffset(caret)}";
+    }
+
+    private void Search()
+    {
+        var options = FindOptions.None;
+        if (MatchCaseBox.IsChecked == true) options |= FindOptions.MatchCase;
+        if (WholeWordBox.IsChecked == true) options |= FindOptions.WholeWord;
+        SubFindOptions.Value = string.Join(" | ", options.ToString().Split(", ").Select(name => $"FindOptions.{name}"));
+
+        _matches = FindEditor.FindAll(FindBox.Text, options);
+        FindEditor.SetRangeDecorations("find", _matches.Select(match => new RangeDecoration(
+            match.Start, match.End, DecorationKind.Highlight, Color.FromArgb(110, 234, 179, 8))).ToArray());
+        FindOutput.Text = $"{_matches.Count} found";
+        FindNextButton.IsEnabled = FindPreviousButton.IsEnabled = ReplaceAllButton.IsEnabled = _matches.Count > 0;
+        UndoReplaceButton.IsEnabled = FindEditor.CanUndo;
+    }
+
+    internal void FindMatch(int direction)
+    {
+        if (_matches.Count == 0) return;
+        var matches = _matches.ToList();
+        int index = direction > 0
+            ? matches.FindIndex(match => match.Start >= FindEditor.SelectionEnd)
+            : matches.FindLastIndex(match => match.End <= FindEditor.SelectionStart);
+        if (index < 0) index = direction > 0 ? 0 : matches.Count - 1;
+        FindEditor.Select(matches[index].Start, matches[index].End);
+        FindOutput.Text = $"{index + 1} of {matches.Count}";
+    }
+
+    internal void ReplaceAll()
+    {
+        var matches = _matches;
+        FindEditor.BeginEditTransaction();
+        foreach (var match in matches.Reverse())
+            FindEditor.ReplaceRange(match.Start, match.End, ReplaceBox.Text);
+        FindEditor.CommitEditTransaction();
+        FindOutput.Text = $"Replaced {matches.Count}";
     }
 
     private static Border CreateCard(string title) => new()

@@ -89,8 +89,8 @@ internal static class Gallery
         "Embed BeforeLine/AfterLine XAML blocks and KeepAlive interactive composers inside the document flow.", "\uE8A1", 0x4F46E5,
         "viewzone interstitial inline xaml composer keepalive scrolltoviewzone aligntocode", () => new ViewZonesPage(), isScrollableGallery: true);
     internal static readonly GalleryItem Navigation = new("Keys & navigation",
-        "Stop the line cursor on cards, replace editor keys, and keep the scroll position across a reload.", "\uE765", 0x15803D,
-        "keyboard shortcut previeweditorkeydown passthrough linecursor cursor stop order activeviewzone scroll offset verticaloffset reveal reload", () => new NavigationPage(), isScrollableGallery: true);
+        "Stop the line cursor on cards, replace editor keys, keep the scroll position across a reload, and find and replace text.", "\uE765", 0x15803D,
+        "keyboard shortcut previeweditorkeydown passthrough linecursor cursor stop order activeviewzone scroll offset verticaloffset reveal reload find replace search findall select", () => new NavigationPage(), isScrollableGallery: true);
     internal static readonly GalleryItem Interactions = new("Hover, pointer & paste",
         "Show hover cards, override Ctrl+Click links and cursor shapes, intercept paste, group edit transactions, and extend the context menu.", "\uE8B0", 0xBE185D,
         "hover card delay pointer ctrl click cursor beforepaste transaction undo documentchanged context menu right click flyout breakpoint", () => new InteractionsPage(), isScrollableGallery: true);

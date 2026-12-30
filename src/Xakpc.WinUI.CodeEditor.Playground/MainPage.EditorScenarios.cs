@@ -148,6 +148,17 @@ public sealed partial class MainPage
         page.ScrollSurface.ScrollToVerticalOffset(1234);
         page.Reload();
         Require(page.ScrollSurface.VerticalOffset == 1234, "Reload lost the scroll position");
+
+        var editor = page.FindSurface;
+        string text = editor.GetText();
+        page.FindMatch(1);
+        Require(editor.SelectionStart == new TextPosition(0, 3) && editor.SelectionEnd == new TextPosition(0, 7), "Find example did not select");
+        page.FindMatch(-1);
+        Require(editor.SelectionStart.Line == editor.LineCount - 1, "Find example did not wrap");
+        page.ReplaceAll();
+        Require(!editor.GetText().Contains("star", StringComparison.OrdinalIgnoreCase), "Replace example left a match");
+        editor.Undo();
+        Require(editor.GetText() == text && !editor.CanUndo, "Replace example needs one undo entry");
     }
 
     // The contracts that a request editor and a diff review host need.

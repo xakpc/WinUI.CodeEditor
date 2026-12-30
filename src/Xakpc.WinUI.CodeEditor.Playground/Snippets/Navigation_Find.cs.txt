@@ -1,0 +1,28 @@
+IReadOnlyList<TextRange> _matches = [];
+
+// Call this method from FindBox.TextChanged and Editor.TextChanged.
+// An edit makes the old positions invalid.
+void Search()
+{
+    _matches = Editor.FindAll(FindBox.Text, $(Options));
+    Editor.SetRangeDecorations("find", _matches
+        .Select(m => new RangeDecoration(m.Start, m.End, DecorationKind.Highlight, matchColor))
+        .ToArray());
+}
+
+void FindNext()
+{
+    if (_matches.Count == 0) return;
+    int index = _matches.ToList().FindIndex(m => m.Start >= Editor.SelectionEnd);
+    var match = _matches[Math.Max(0, index)]; // -1 wraps to the first match
+    Editor.Select(match.Start, match.End);
+}
+
+void ReplaceAll()
+{
+    var matches = _matches; // each replacement can start a new search
+    Editor.BeginEditTransaction();
+    foreach (var m in matches.Reverse()) // from the end, so earlier positions stay valid
+        Editor.ReplaceRange(m.Start, m.End, ReplaceBox.Text);
+    Editor.CommitEditTransaction(); // one undo entry
+}
