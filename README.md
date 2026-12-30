@@ -165,7 +165,7 @@ The Playground opens on a gallery of demos and 16 language samples. Workbench st
 
 Search for `.blood` to open a star catalog example. Blood uses crimson syntax colors in light and dark themes and system colors in high contrast. The splat effect is exclusive to the Playground.
 
-Each demo has a **View source** button for its XAML and C# files. Select a file and use **Copy code** to copy its contents. **Settings** changes the app theme for the current session. Workbench also has an independent theme preview.
+Feature pages show a short, copyable example under each demo. Recipe and testing pages have a **View source** button for their XAML and C# files. The **GitHub** button on each page opens the same files in this repository. **Settings** changes the app theme for the current session. Workbench also has an independent theme preview.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

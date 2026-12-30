@@ -38,13 +38,25 @@
                                            AutomationProperties.HeadingLevel="Level1" TextWrapping="Wrap" />
                                 <TextBlock x:Name="Description" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
-                            <Button x:Name="SourceButton" Grid.Column="1" VerticalAlignment="Top" Margin="0,4,0,0" Click="ViewSource"
-                                    AutomationProperties.Name="View source" ToolTipService.ToolTip="View XAML and C#">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE943;" FontSize="16" />
-                                    <TextBlock x:Name="SourceLabel" Text="View source" />
-                                </StackPanel>
-                            </Button>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="0,4,0,0">
+                                <Button x:Name="SourceButton" Click="ViewSource"
+                                        AutomationProperties.Name="View source" ToolTipService.ToolTip="View XAML and C#">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE943;" FontSize="16" />
+                                        <TextBlock x:Name="SourceLabel" Text="View source" />
+                                    </StackPanel>
+                                </Button>
+                                <DropDownButton x:Name="GitHubButton" AutomationProperties.Name="Source on GitHub"
+                                                ToolTipService.ToolTip="Open the source files on GitHub">
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout x:Name="GitHubMenu" Placement="BottomEdgeAlignedRight" />
+                                    </DropDownButton.Flyout>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE8A7;" FontSize="16" />
+                                        <TextBlock x:Name="GitHubLabel" Text="GitHub" />
+                                    </StackPanel>
+                                </DropDownButton>
+                            </StackPanel>
                         </Grid>
                         <Border x:Name="SampleCardBorder" Grid.Row="1" Style="{StaticResource SampleCardStyle}">
                             <ContentControl x:Name="Host" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
@@ -75,6 +87,11 @@
                                 <TextBlock Text="Code Editor Playground" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                 <TextBlock Text="Xakpc.WinUI.CodeEditor   ·   WinUI 3   ·   Win2D   ·   .NET 11" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsTextSelectionEnabled="True" />
+                                <StackPanel Margin="-12,8,0,0">
+                                    <HyperlinkButton Content="Source code on GitHub" NavigateUri="https://github.com/xakpc/WinUI.CodeEditor" />
+                                    <HyperlinkButton Content="Report an issue" NavigateUri="https://github.com/xakpc/WinUI.CodeEditor/issues" />
+                                    <HyperlinkButton Content="NuGet package" NavigateUri="https://www.nuget.org/packages/Xakpc.WinUI.CodeEditor" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>

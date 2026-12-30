@@ -22,7 +22,8 @@ flowchart LR
   - **Testing**: `Multiple editors`, `Stress bench`, `Edge cases`
 - Use Ctrl+F to search and Alt+Left to go back. A language selection opens `Workbench` with that language.
 - One window keeps one `Workbench` instance. Other pages release on exit.
-- Settings controls the app theme for the session.
+- Settings controls the app theme for the session. It also has links to the repository, the issues and the NuGet package.
+- `GitHubButton` in the page header opens the files of the current page on GitHub. `Gallery.SourceFiles` gives the file names to this menu and to `SourceDialog`. The links use the `master` branch. If you move the `Demos` folder, update `Gallery.GitHubUri`.
 
 ## Blood sample
 

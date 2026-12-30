@@ -298,6 +298,7 @@ public sealed partial class MainPage
                 await Task.Delay(60);
                 Require(_current == navItem, $"Clicking NavigationViewItem '{navItem.Title}' did not activate it (current={_current.Title})");
                 clickedItems++;
+                CheckGitHubLinks(navItem);
 
                 if (navItem.IsScrollableGallery)
                 {

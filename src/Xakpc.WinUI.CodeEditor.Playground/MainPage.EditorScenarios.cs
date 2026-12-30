@@ -113,6 +113,17 @@ public sealed partial class MainPage
         Require(editor.HorizontalMaximum == 0 && editor.Text == "a\r\nq!\r\nz", "Stale pending export");
     }
 
+    // The embedded copies of the demo files prove that each link names a file in the Demos folder.
+    private void CheckGitHubLinks(GalleryItem item)
+    {
+        Require(item.CreatePage is null ? GitHubMenu.Items.Count == 0 : GitHubMenu.Items.Count >= 2, $"Wrong GitHub links for {item.Title}");
+        foreach (MenuFlyoutItem link in GitHubMenu.Items.Cast<MenuFlyoutItem>())
+        {
+            Require(typeof(MainPage).Assembly.GetManifestResourceInfo($"Demos/{link.Text}") is not null, $"Missing source file {link.Text}");
+            Require(link.Tag is Uri uri && uri.AbsoluteUri.EndsWith($"/Demos/{link.Text}", StringComparison.Ordinal), $"Wrong GitHub address for {link.Text}");
+        }
+    }
+
     private static async Task CheckNavigationPage(NavigationPage page)
     {
         await WaitForDraw(page.ScrollSurface, 0, "scroll example");

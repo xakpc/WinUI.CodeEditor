@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
-using Xakpc.WinUI.CodeEditor.Playground.Demos;
 using Xakpc.WinUI.CodeEditor.Syntax;
 
 namespace Xakpc.WinUI.CodeEditor.Playground;
@@ -11,10 +10,7 @@ public sealed partial class SourceDialog : ContentDialog
     internal SourceDialog(Page page)
     {
         InitializeComponent();
-        string name = page.GetType().Name;
-        Files.Items.Add($"{name}.xaml");
-        Files.Items.Add($"{name}.xaml.cs");
-        if (page is WorkbenchPage or StressBenchPage or MultiInstancePage) Files.Items.Add("Samples.cs");
+        foreach (string file in Gallery.SourceFiles(page)) Files.Items.Add(file);
         Files.SelectionChanged += (_, _) => LoadSource((string)Files.SelectedItem);
         Files.SelectedIndex = 0;
     }

@@ -106,6 +106,16 @@ public sealed partial class MainPage : Page
         }
 
         if (page is WorkbenchPage workbench) _workbench = workbench;
+        GitHubMenu.Items.Clear();
+        if (page is not null)
+        {
+            foreach (string file in Gallery.SourceFiles(page))
+            {
+                var link = new MenuFlyoutItem { Text = file, Tag = Gallery.GitHubUri(file) };
+                link.Click += OpenOnGitHub;
+                GitHubMenu.Items.Add(link);
+            }
+        }
         DemoScroll.ChangeView(null, 0, null, disableAnimation: true);
     }
 
@@ -120,7 +130,7 @@ public sealed partial class MainPage : Page
         AppTitleBar.Title = compact ? string.Empty : "Code Editor Playground";
         SearchBox.PlaceholderText = compact ? "Search" : "Search features, recipes, and languages...";
         DemoLayout.Padding = compact ? new Thickness(16) : new Thickness(32, 24, 32, 32);
-        SourceLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        SourceLabel.Visibility = GitHubLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void FocusSearch(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
@@ -162,6 +172,9 @@ public sealed partial class MainPage : Page
             _ => ElementTheme.Default
         };
     }
+
+    private async void OpenOnGitHub(object sender, RoutedEventArgs args) =>
+        await Windows.System.Launcher.LaunchUriAsync((Uri)((MenuFlyoutItem)sender).Tag);
 
     private async void ViewSource(object sender, RoutedEventArgs args)
     {

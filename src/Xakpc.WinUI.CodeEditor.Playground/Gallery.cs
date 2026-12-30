@@ -49,6 +49,20 @@ public sealed partial class GalleryItem
 
 internal static class Gallery
 {
+    internal const string RepositoryUrl = "https://github.com/xakpc/WinUI.CodeEditor";
+
+    /// <summary>Returns the files in the Demos folder that belong to a page.</summary>
+    internal static List<string> SourceFiles(Page page)
+    {
+        string name = page.GetType().Name;
+        List<string> files = [$"{name}.xaml", $"{name}.xaml.cs"];
+        if (page is WorkbenchPage or StressBenchPage or MultiInstancePage or SyntaxPage) files.Add("Samples.cs");
+        return files;
+    }
+
+    internal static Uri GitHubUri(string file) =>
+        new($"{RepositoryUrl}/blob/master/src/Xakpc.WinUI.CodeEditor.Playground/Demos/{file}");
+
     internal static readonly GalleryItem Home = new("Home", "", "\uE80F", 0, "gallery");
     internal static readonly GalleryItem Settings = new("Settings", "", "\uE713", 0, "appearance app theme light dark system");
 
