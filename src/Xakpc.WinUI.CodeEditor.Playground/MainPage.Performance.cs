@@ -220,6 +220,24 @@ public sealed partial class MainPage
             editor.ClearValue(CodeEditorControl.FontFamilyProperty);
             await WaitForDraw(editor, old);
             Require(editor.FontSource == defaultFont, "Clearing FontFamily did not restore default font");
+            double defaultAdvance = editor.GetPositionBounds(new TextPosition(0, 1)).X;
+            foreach (var (list, expected) in new[]
+            {
+                ("ms-appx:///Xakpc.WinUI.CodeEditor/Assets/Fonts/Hack-Regular.ttf#Hack, Cascadia Mono, Consolas", defaultFont),
+                ("ms-appx:///Missing.ttf#Missing, No Such Font, consolas", "consolas"),
+                ("No Such Font", defaultFont)
+            })
+            {
+                old = metrics.Frames;
+                editor.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(list);
+                await WaitForDraw(editor, old);
+                Require(editor.FontSource == expected, $"Font list {list} selected {editor.FontSource}");
+                Require(expected != defaultFont || editor.GetPositionBounds(new TextPosition(0, 1)).X == defaultAdvance, $"Font list {list} changed the character width");
+            }
+            old = metrics.Frames;
+            editor.ClearValue(CodeEditorControl.FontFamilyProperty);
+            await WaitForDraw(editor, old);
+            Log("Verified font fallback lists");
             Log("Verified system frame, Foreground, IsEnabled, FontFamily, and ClearType/Grayscale switching");
             for (int i = 0; i < 20; i++)
             {
@@ -294,6 +312,7 @@ public sealed partial class MainPage
                     }
                     var editors = FindDescendants<CodeEditorControl>(featurePage);
                     if (editors.Count > 0) await WaitForDraw(editors[0], 0, navItem.Title);
+                    if (featurePage is NavigationPage navigation) await CheckNavigationPage(navigation);
                 }
                 else if (navItem.CreatePage is not null)
                 {

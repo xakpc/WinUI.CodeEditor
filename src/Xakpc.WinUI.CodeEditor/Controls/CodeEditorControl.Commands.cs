@@ -65,7 +65,7 @@ public sealed partial class CodeEditorControl
 
     private void Copy(bool cut)
     {
-        if (IsInputLocked || (cut && IsReadOnly)) return;
+        if (cut ? !CanCut : !CanCopy) return;
         var start = SelectionStart;
         var end = SelectionEnd;
         string text;

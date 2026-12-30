@@ -222,10 +222,10 @@ public sealed partial class CodeEditorControl
     public bool CanRedo => _transaction is null && !IsReadOnly && !IsInputLocked && _history.CanRedo;
 
     /// <summary>True when cutting the selection or current line is allowed.</summary>
-    public bool CanCut => !IsReadOnly && !IsInputLocked;
+    public bool CanCut => !IsReadOnly && CanCopy;
 
     /// <summary>True when copying the selection or current line is allowed.</summary>
-    public bool CanCopy => !IsInputLocked;
+    public bool CanCopy => !IsInputLocked && (HasSelection || CopyLineWithoutSelection);
 
     /// <summary>True when pasting clipboard text is allowed and the clipboard contains text.</summary>
     public bool CanPaste => !IsReadOnly && !IsInputLocked && HasClipboardText();
@@ -239,7 +239,7 @@ public sealed partial class CodeEditorControl
     /// <summary>Raised after a caret or selection update.</summary>
     public event EventHandler? SelectionChanged;
 
-    /// <summary>Raised when the active line changes in <see cref="EditorSelectionMode.LineCursor"/>.</summary>
+    /// <summary>Raised when the active line or active View Zone changes in <see cref="EditorSelectionMode.LineCursor"/>.</summary>
     public event EventHandler<LineCursorChangedEventArgs>? LineCursorChanged;
 
     /// <summary>Raised after the pointer pauses over a document position.</summary>
@@ -329,6 +329,7 @@ public sealed partial class CodeEditorControl
     private static void OnSelectionModeChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var editor = (CodeEditorControl)sender;
+        editor._activeZone = editor._lastActiveZone = null;
         editor.ResetBlink();
         editor.Repaint();
     }

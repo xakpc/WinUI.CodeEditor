@@ -15,7 +15,7 @@ namespace Xakpc.WinUI.CodeEditor.Core;
 /// Invariants: at least one line always exists (an empty document is [""]); lines never
 /// contain '\n' or '\r'; flat offsets count each break once.
 /// </summary>
-public sealed class EditorDocument
+internal sealed class EditorDocument
 {
     private const int BlockShift = 6;
     private const int BlockSize = 1 << BlockShift; // 64 lines per block

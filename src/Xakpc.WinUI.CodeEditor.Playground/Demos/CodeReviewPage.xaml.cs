@@ -3,6 +3,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.System;
 using Windows.UI;
 using Xakpc.WinUI.CodeEditor.Controls;
 using Xakpc.WinUI.CodeEditor.Core;
@@ -21,7 +22,7 @@ public sealed partial class CodeReviewPage : Page
     private readonly Dictionary<int, ViewZone> _activeComposers = [];
     private bool _threadCollapsed;
     private ViewZone? _threadZone;
-    private ViewZone? _findingZone;
+    private readonly List<ViewZone> _cards = [];
 
     internal CodeEditorControl Surface => Editor;
 
@@ -63,8 +64,11 @@ public sealed partial class CodeReviewPage : Page
         Editor.LineCursorChanged += (_, e) =>
         {
             var meta = _diffLines[Math.Clamp(e.CurrentLine, 0, _diffLines.Count - 1)];
-            StatusText.Text = $"Line cursor moved to row {e.CurrentLine + 1} (old={meta.OldLine?.ToString() ?? "—"}, new={meta.NewLine?.ToString() ?? "—"})";
+            StatusText.Text = e.CurrentZone is null
+                ? $"Line cursor moved to row {e.CurrentLine + 1} (old={meta.OldLine?.ToString() ?? "—"}, new={meta.NewLine?.ToString() ?? "—"})"
+                : $"Cursor is on the card below row {e.CurrentLine + 1}";
         };
+        Editor.PreviewEditorKeyDown += OnPreviewKey;
 
         Editor.LoadText(string.Join("\n", _diffLines.Select(d => d.Text)));
         ApplyDiffDecorations();
@@ -72,6 +76,38 @@ public sealed partial class CodeReviewPage : Page
 
         WrapToggle.Toggled += OnWrapToggled;
         GutterTintToggle.Toggled += OnTintModeToggled;
+    }
+
+    // Review shortcuts: C comments at the cursor, N and P jump between cards.
+    private void OnPreviewKey(object? sender, EditorKeyEventArgs e)
+    {
+        if (e.Modifiers != VirtualKeyModifiers.None) return;
+        switch (e.Key)
+        {
+            case VirtualKey.C: OpenComposer(Editor.ActiveLine); break;
+            case VirtualKey.N: JumpToCard(1); break;
+            case VirtualKey.P: JumpToCard(-1); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    private void JumpToCard(int direction)
+    {
+        var cards = _cards.OrderBy(z => z.LineIndex).ThenBy(z => z.Order).ToList();
+        int current = Editor.ActiveViewZone is { } active ? cards.IndexOf(active) : -1;
+        var next = current >= 0
+            ? cards.ElementAtOrDefault(current + direction)
+            : direction > 0
+                ? cards.Find(z => z.LineIndex >= Editor.ActiveLine)
+                : cards.FindLast(z => z.LineIndex < Editor.ActiveLine);
+        if (next is not null) Editor.ActiveViewZone = next;
+    }
+
+    private void AddCard(ViewZone zone)
+    {
+        _cards.Add(zone);
+        Editor.AddViewZone(zone);
     }
 
     private void SeedSampleDiff()
@@ -149,16 +185,12 @@ public sealed partial class CodeReviewPage : Page
         // Collapsible review thread after line 6.
         _threadZone = new ViewZone(ViewZoneAnchor.AfterLine, 6, 98, _ => BuildThreadCard())
         {
-            AlignToCode = true
+            IsCursorStop = true
         };
-        Editor.AddViewZone(_threadZone);
+        AddCard(_threadZone);
 
         // AI finding card after line 11.
-        _findingZone = new ViewZone(ViewZoneAnchor.AfterLine, 11, 78, BuildFindingCard)
-        {
-            AlignToCode = true
-        };
-        Editor.AddViewZone(_findingZone);
+        AddCard(new ViewZone(ViewZoneAnchor.AfterLine, 11, 78, BuildFindingCard) { IsCursorStop = true });
     }
 
     private UIElement BuildFileHeader()
@@ -279,6 +311,7 @@ public sealed partial class CodeReviewPage : Page
         var dismissBtn = new Button { Content = "Dismiss", FontSize = 11, Padding = new Thickness(10, 3, 10, 3) };
         dismissBtn.Click += (_, _) =>
         {
+            _cards.Remove(zone);
             Editor.RemoveViewZone(zone);
             _markers.Remove(11);
             Editor.RefreshGutter();
@@ -333,7 +366,7 @@ public sealed partial class CodeReviewPage : Page
     {
         if (_activeComposers.TryGetValue(lineIndex, out var existing))
         {
-            Editor.ScrollToViewZone(existing, center: true);
+            Editor.RevealViewZone(existing);
             return;
         }
 
@@ -358,9 +391,10 @@ public sealed partial class CodeReviewPage : Page
                 Editor.RemoveViewZone(z);
                 _markers[lineIndex] = new GutterMarker("✎", Colors.MediumPurple, 10);
                 Editor.RefreshGutter();
-                Editor.AddViewZone(new ViewZone(ViewZoneAnchor.AfterLine, lineIndex, 64, _ => BuildPostedNote(body))
+                AddCard(new ViewZone(ViewZoneAnchor.AfterLine, lineIndex, 64, _ => BuildPostedNote(body))
                 {
-                    AlignToCode = true
+                    Order = 1,
+                    IsCursorStop = true
                 });
                 StatusText.Text = $"Posted draft note on row {lineIndex + 1}.";
             };
@@ -390,13 +424,13 @@ public sealed partial class CodeReviewPage : Page
             };
         })
         {
-            AlignToCode = true,
+            Order = 2, // Below the cards that are already on the line.
             KeepAlive = true
         };
 
         _activeComposers[lineIndex] = composerZone;
         Editor.AddViewZone(composerZone);
-        Editor.ScrollToViewZone(composerZone, center: false);
+        Editor.RevealViewZone(composerZone);
         StatusText.Text = $"Opened live composer on row {lineIndex + 1}.";
     }
 

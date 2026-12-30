@@ -21,8 +21,6 @@ public sealed partial class CodeEditorControl
     private bool _zoneHeightFlushQueued;
     private bool _zoneInvalidationQueued;
     private bool _zoneDetachQueued;
-    private int? _pendingScrollZoneId;
-    private bool _pendingScrollZoneCenter;
 
     private RectangleGeometry? _viewZoneClip;
     private RectangleGeometry? _gutterWidgetClip;
@@ -37,7 +35,8 @@ public sealed partial class CodeEditorControl
 
         zone.LineIndex = Math.Clamp(zone.LineIndex, 0, Math.Max(0, LineCount - 1));
         _viewZonesById[zone.Id] = zone;
-        _projection.AddZone(new ProjectionZone(zone.Id, zone.Anchor, zone.LineIndex, zone.Height));
+        _projection.AddZone(new ProjectionZone(
+            zone.Id, zone.Anchor, zone.LineIndex, zone.Height, zone.Order, zone.IsCursorStop));
         _boundsValid = false;
         UpdateBounds();
     }
@@ -59,11 +58,17 @@ public sealed partial class CodeEditorControl
         _projection.RemoveZone(zoneId);
         _boundsValid = false;
         UpdateBounds();
+        // The cursor falls back to the anchor line.
+        if (ReferenceEquals(zone, _activeZone)) SetActiveZone(null, reveal: false);
         return true;
     }
 
     /// <summary>Removes all View Zones from the editor.</summary>
-    public void ClearViewZones() => ClearViewZonesInternal(repaint: true);
+    public void ClearViewZones()
+    {
+        ClearViewZonesInternal(repaint: true);
+        if (_lastActiveZone is not null) NotifySelection(reveal: false);
+    }
 
     /// <summary>
     /// Rebuilds the realized XAML visual for a single View Zone in place without disturbing scroll offset.
@@ -86,17 +91,7 @@ public sealed partial class CodeEditorControl
     public void ScrollToViewZone(ViewZone zone, bool center = false)
     {
         ArgumentNullException.ThrowIfNull(zone);
-        if (!_viewZonesById.ContainsKey(zone.Id)) return;
-
-        if (!IsLoaded || Viewport is null || Viewport.ActualHeight <= 0)
-        {
-            _pendingScrollLine = null;
-            _pendingScrollZoneId = zone.Id;
-            _pendingScrollZoneCenter = center;
-            return;
-        }
-
-        _pendingScrollZoneId = null;
+        if (!_viewZonesById.ContainsKey(zone.Id) || DeferScroll(() => ScrollToViewZone(zone, center))) return;
         if (_projection.TryGetZoneBounds(zone.Id, out double top, out double height, out _))
         {
             double target = center ? top - Math.Max(0, (Viewport.ActualHeight - height) * 0.5) : top;
@@ -117,7 +112,8 @@ public sealed partial class CodeEditorControl
         _viewZonesById.Clear();
         _pendingZoneHeights.Clear();
         _pendingZoneInvalidations.Clear();
-        _pendingScrollZoneId = null;
+        _activeZone = null;
+        _revealWhenMeasured = null;
         _projection.ClearZones();
 
         if (repaint)
@@ -225,6 +221,8 @@ public sealed partial class CodeEditorControl
                     SetHoveredLine(-1);
                     SetEditorCursor(Microsoft.UI.Input.InputSystemCursorShape.Arrow);
                 };
+                host.AddHandler(PointerPressedEvent,
+                    new PointerEventHandler((_, _) => OnZonePressed(capturedId)), handledEventsToo: true);
                 ViewZoneLayer.Children.Add(host);
                 _mountedZoneHosts[zone.Id] = host;
             }
@@ -311,6 +309,7 @@ public sealed partial class CodeEditorControl
         double scroll = Vertical.Value;
         double aboveViewportDelta = 0;
         bool changed = false;
+        bool reveal = _revealWhenMeasured is int id && _pendingZoneHeights.ContainsKey(id);
 
         foreach (var (zoneId, newHeight) in _pendingZoneHeights)
         {
@@ -339,7 +338,10 @@ public sealed partial class CodeEditorControl
             finally { _suppressScrollEvent = false; }
             SyncGutterWidgets();
             SyncViewZones();
+            NotifyViewChanged();
         }
+        if (reveal && _viewZonesById.TryGetValue(_revealWhenMeasured!.Value, out var revealed))
+            RevealViewZone(revealed);
         Repaint();
     }
 

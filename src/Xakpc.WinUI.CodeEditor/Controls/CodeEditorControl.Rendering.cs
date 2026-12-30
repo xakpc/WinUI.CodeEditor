@@ -67,8 +67,6 @@ public sealed partial class CodeEditorControl
     private bool _boundsShowLineNumbers, _boundsWordWrap;
     private bool _caretVisible;
     private float _caretLeft = float.NaN, _caretTop = float.NaN;
-    private int? _pendingScrollLine;
-    private bool _pendingScrollLineCenter;
     private bool _suppressScrollEvent;
 
     internal bool ContrastPreview
@@ -116,6 +114,7 @@ public sealed partial class CodeEditorControl
         SyncGutterWidgets();
         SyncViewZones();
         Repaint();
+        NotifyViewChanged();
     }
 
     private void RefreshPalette()
@@ -303,7 +302,7 @@ public sealed partial class CodeEditorControl
             RootBorder.BorderBrush = new SolidColorBrush(borderColor);
         }
         ClearLayouts();
-        _surface?.Invalidate();
+        Repaint();
     }
 
     private ResourceDictionary? GetSyntaxThemeDictionary(string theme)
@@ -496,32 +495,39 @@ public sealed partial class CodeEditorControl
             requested = hostFont.Source;
         }
 
-        if (string.IsNullOrWhiteSpace(requested))
-            return defaultFontSource;
-
-        return ResolvePackagedFontUri(requested);
+        // Win2D accepts one family. It shows Segoe UI without an error for a list or an unknown name.
+        foreach (string candidate in (requested ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (ResolveFont(candidate) is { } resolved) return resolved;
+        }
+        return defaultFontSource;
     }
 
-    private static string ResolvePackagedFontUri(string source)
+    /// <summary>Returns the Win2D name of one entry in a XAML font list, or null if the font is not available.</summary>
+    private static string? ResolveFont(string source)
     {
+        if (!source.Contains('/'))
+        {
+            using var fonts = CanvasFontSet.GetSystemFontSet();
+            return fonts.CountFontsMatchingProperty(new CanvasFontProperty(CanvasFontPropertyIdentifier.FamilyName, source, string.Empty)) > 0
+                ? source
+                : null;
+        }
+
         const string prefix = "ms-appx:///";
-        int comma = source.IndexOf(',');
-        string primary = (comma >= 0 ? source[..comma] : source).Trim();
-        if (!primary.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            return source;
+        int hash = source.IndexOf('#');
+        string path = hash >= 0 ? source[..hash] : source;
+        string fragment = hash >= 0 ? source[hash..] : string.Empty;
+        if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) path = path[prefix.Length..];
+        else if (Uri.TryCreate(path, UriKind.Absolute, out var uri))
+        {
+            if (!uri.IsFile) return source;
+            path = uri.LocalPath;
+        }
 
-        int hash = primary.IndexOf('#');
-        string relative = (hash >= 0 ? primary[prefix.Length..hash] : primary[prefix.Length..]).Replace('/', Path.DirectorySeparatorChar);
-        string fragment = hash >= 0 ? primary[hash..] : string.Empty;
-        string localFile = Path.Combine(AppContext.BaseDirectory, relative);
-        if (!File.Exists(localFile))
-            return source;
-
-        string resolvedPrimary = new Uri(localFile).AbsoluteUri + fragment;
-        return comma >= 0 ? resolvedPrimary + source[comma..] : resolvedPrimary;
-    }
-
-    private void ClearLayouts()
+        string file = Path.Combine(AppContext.BaseDirectory, Uri.UnescapeDataString(path).TrimStart('/'));
+        return File.Exists(file) ? new Uri(file).AbsoluteUri + fragment : null;
+    }    private void ClearLayouts()
     {
         foreach (var row in _rows) row?.Dispose();
         Array.Clear(_rows);
@@ -711,49 +717,29 @@ public sealed partial class CodeEditorControl
         SyncGutterWidgets();
         SyncViewZones();
         TryApplyPendingScroll();
+        NotifyViewChanged();
         if (repaint) Repaint();
     }
 
     /// <summary>Places the given line at the top or center without changing the selection. Defers cleanly if not yet laid out.</summary>
     public void ScrollToLine(int lineIndex, bool center = false)
     {
+        if (DeferScroll(() => ScrollToLine(lineIndex, center))) return;
         int clamped = Math.Clamp(lineIndex, 0, LineCount - 1);
-        if (!IsLoaded || Viewport is null || Viewport.ActualHeight <= 0)
-        {
-            _pendingScrollZoneId = null;
-            _pendingScrollLine = clamped;
-            _pendingScrollLineCenter = center;
-            return;
-        }
-
-        _pendingScrollLine = null;
         double y = _projection.GetLineTop(clamped);
         if (center) y -= (Viewport.ActualHeight - _pitch) / 2;
         Vertical.Value = Math.Clamp(y, 0, Vertical.Maximum);
     }
 
-    private void TryApplyPendingScroll()
-    {
-        if (!IsLoaded || Viewport is null || Viewport.ActualHeight <= 0) return;
-
-        if (_pendingScrollLine is int line)
-        {
-            bool center = _pendingScrollLineCenter;
-            _pendingScrollLine = null;
-            ScrollToLine(line, center);
-        }
-        else if (_pendingScrollZoneId is int zoneId)
-        {
-            bool center = _pendingScrollZoneCenter;
-            _pendingScrollZoneId = null;
-            if (_viewZonesById.TryGetValue(zoneId, out var zone))
-                ScrollToViewZone(zone, center);
-        }
-    }
-
     private void EnsureCaretVisible(bool repaint = true)
     {
         if (Viewport is null || Viewport.ActualHeight <= 0) return;
+        if (_activeZone is { } zone)
+        {
+            RevealViewZone(zone);
+            if (repaint) Repaint();
+            return;
+        }
         var bounds = GetDocumentPositionRect(_doc.Caret);
         static double Reveal(double scroll, double start, double length, double viewport) =>
             Math.Min(start, Math.Max(scroll, start + length - viewport));
@@ -773,6 +759,7 @@ public sealed partial class CodeEditorControl
     {
         if (_surface is null) return;
         PositionCaret();
+        SyncZoneCursor();
         _surface.Invalidate();
     }
 
@@ -820,7 +807,7 @@ public sealed partial class CodeEditorControl
 
     private void PositionCaret()
     {
-        if (SelectionMode == EditorSelectionMode.LineCursor || IsInputLocked)
+        if (!CanShowCaret)
         {
             if (_caretVisible || Caret.Visibility != Visibility.Collapsed)
             {
@@ -869,7 +856,7 @@ public sealed partial class CodeEditorControl
     private void ResetBlink(bool positionCaret = true)
     {
         if (_blink.IsRunning) _blink.Stop();
-        bool showCaret = _focused && SelectionMode == EditorSelectionMode.Caret && !IsInputLocked;
+        bool showCaret = _focused && CanShowCaret;
         double targetOpacity = showCaret ? 1 : 0;
         if (Caret.Opacity != targetOpacity) Caret.Opacity = targetOpacity;
         if (positionCaret) PositionCaret();
@@ -1126,7 +1113,7 @@ public sealed partial class CodeEditorControl
         _syntax.EnsureValidThrough(last, _doc, _lexer);
         double height = Viewport.ActualHeight, width = Viewport.ActualWidth;
         double scroll = Vertical.Value;
-        int active = _doc.Caret.Line;
+        int active = _activeZone is null ? _doc.Caret.Line : -1;
         var start = SelectionStart;
         var end = SelectionEnd;
         double scrollX = WordWrap ? 0 : Horizontal.Value;

@@ -52,7 +52,7 @@ public sealed partial class HttpRunnerPage : Page
 
         Editor.LoadText("""
             @host = https://api.example.org
-            @api_token = sk_live_demo_secret_98765
+            @api_token = demo-token-98765
 
             ### 1. List catalog stars
             GET {{host}}/v1/stars?limit=25 HTTP/1.1
@@ -333,6 +333,7 @@ public sealed partial class HttpRunnerPage : Page
     {
         if (Editor.IsInputLocked) return;
         const string addition = "\n\n### 4. MCP animated request\nGET {{host}}/v1/status HTTP/1.1\nAccept: application/json";
+        Editor.ShowCaretWhenInputLocked = true;
         Editor.IsInputLocked = true;
         Editor.BeginEditTransaction();
         StatusText.Text = "Animating programmatic edit (single Ctrl+Z undo unit)...";

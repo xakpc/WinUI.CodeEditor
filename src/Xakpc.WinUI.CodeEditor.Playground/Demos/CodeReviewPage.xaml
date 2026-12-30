@@ -9,7 +9,7 @@
                 <TextBlock Text="Code review diff (Verdict extension seams)" Style="{StaticResource BodyStrongTextBlockStyle}" />
                 <TextBlock x:Name="StatusText" Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           Text="Use ↑/↓ for line cursor, hover a line for +, or type into an inline composer." />
+                           Text="Use ↑/↓ to move through lines and cards, N/P to jump between cards, C to comment, or hover a line for +." />
             </StackPanel>
             <ToggleSwitch x:Name="WrapToggle" Grid.Column="1" OnContent="Wrap on" OffContent="Wrap off" IsOn="True" />
             <ToggleSwitch x:Name="GutterTintToggle" Grid.Column="2" OnContent="Gutter-only tint" OffContent="Full-line tint" IsOn="False" />

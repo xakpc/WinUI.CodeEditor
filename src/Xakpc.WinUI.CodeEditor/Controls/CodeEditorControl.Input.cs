@@ -13,6 +13,7 @@ public sealed partial class CodeEditorControl
 {
     private int? _desiredVisualCol;
     private char? _pendingHighSurrogate;
+    private bool _suppressCharacter;
     private uint? _pointer;
     private int _clicks, _lineAnchor;
     private bool _lineDrag;
@@ -55,7 +56,7 @@ public sealed partial class CodeEditorControl
     {
         if (IsFocusInsideChildOverlay()) return;
         char ch = args.Character;
-        if (char.IsControl(ch) || (Down(VirtualKey.Control) && !Down(VirtualKey.Menu))) return;
+        if (_suppressCharacter || char.IsControl(ch) || (Down(VirtualKey.Control) && !Down(VirtualKey.Menu))) return;
         args.Handled = true;
         if (IsReadOnly || IsInputLocked) return;
         char? high = _pendingHighSurrogate;
@@ -68,36 +69,32 @@ public sealed partial class CodeEditorControl
     private void HandleKey(object sender, KeyRoutedEventArgs args)
     {
         if (IsFocusInsideChildOverlay()) return;
-        if (Down(VirtualKey.Menu)) return;
+        if (SendKey(args.Key, ActiveModifiers())) args.Handled = true;
+    }
 
-        if (args.Key == VirtualKey.Escape && _hoverVisible)
+    private bool ProcessKey(VirtualKey key, bool shift, bool ctrl)
+    {
+        if (key == VirtualKey.Escape && _hoverVisible)
         {
             DismissHover();
-            args.Handled = true;
-            return;
+            return true;
         }
 
-        if (IsInputLocked)
-        {
-            args.Handled = true;
-            return;
-        }
+        if (IsInputLocked) return true;
 
-        bool shift = Down(VirtualKey.Shift), ctrl = Down(VirtualKey.Control);
         var pos = _doc.Caret;
         string line = _doc.Lines[pos.Line];
 
         if (SelectionMode == EditorSelectionMode.LineCursor)
         {
-            args.Handled = true;
-            switch (args.Key)
+            switch (key)
             {
-                case VirtualKey.Up:
-                case VirtualKey.Down:
+                case VirtualKey.Up: MoveLineCursor(-1); break;
+                case VirtualKey.Down: MoveLineCursor(1); break;
                 case VirtualKey.PageUp:
                 case VirtualKey.PageDown:
-                    int step = args.Key is VirtualKey.Up or VirtualKey.Down ? 1 : Math.Max(1, (int)(Viewport.ActualHeight / _pitch));
-                    if (args.Key is VirtualKey.Up or VirtualKey.PageUp) step = -step;
+                    int step = Math.Max(1, (int)(Viewport.ActualHeight / _pitch));
+                    if (key == VirtualKey.PageUp) step = -step;
                     int next = Math.Clamp(pos.Line + step, 0, LineCount - 1);
                     Move(new(next, 0), false);
                     break;
@@ -106,24 +103,23 @@ public sealed partial class CodeEditorControl
                 case VirtualKey.A when ctrl: SelectAll(); break;
                 case VirtualKey.C when ctrl: Copy(false); break;
                 case VirtualKey.Escape: Move(new(pos.Line, 0), false); break;
-                default: args.Handled = false; return;
+                default: return false;
             }
-            return;
+            return true;
         }
 
-        args.Handled = true;
-        switch (args.Key)
+        switch (key)
         {
             case VirtualKey.Left:
             case VirtualKey.Right:
-                bool left = args.Key == VirtualKey.Left;
+                bool left = key == VirtualKey.Left;
                 Move(!shift && HasSelection ? left ? SelectionStart : SelectionEnd : Step(left, ctrl), shift);
                 break;
             case VirtualKey.Up:
             case VirtualKey.Down:
             case VirtualKey.PageUp:
             case VirtualKey.PageDown:
-                MoveVertical(args.Key, shift);
+                MoveVertical(key, shift);
                 break;
             case VirtualKey.Home:
                 Move(ctrl ? default : new(pos.Line, TextMetrics.GetSmartHomeCol(line, pos.Col)), shift);
@@ -141,10 +137,11 @@ public sealed partial class CodeEditorControl
             case VirtualKey.Tab when !ctrl: Indent(shift); break;
             case VirtualKey.Back: Delete(true, ctrl); break;
             case VirtualKey.Delete: Delete(false, ctrl); break;
-            default: args.Handled = false; return;
+            default: return false;
         }
         _pendingHighSurrogate = null;
         ResetBlink();
+        return true;
     }
 
     private void MoveVertical(VirtualKey key, bool shift)
@@ -219,6 +216,7 @@ public sealed partial class CodeEditorControl
         if (!vertical) _desiredVisualCol = null;
         _pendingHighSurrogate = null;
         _history.ResetCoalescing();
+        _activeZone = null;
         _doc.Anchor = anchor;
         _doc.Caret = caret;
         NotifySelection();

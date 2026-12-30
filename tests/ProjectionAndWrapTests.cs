@@ -250,6 +250,51 @@ public sealed class ProjectionAndWrapTests
     }
 
     [Fact]
+    public void LayoutProjection_OrdersZonesAndKeepsInsertionOrderForTies()
+    {
+        var projection = new LayoutProjection();
+        projection.Reset(5, 20, wordWrap: false);
+        projection.AddZone(new(1, ViewZoneAnchor.AfterLine, 2, 10));
+        projection.AddZone(new(2, ViewZoneAnchor.AfterLine, 2, 10, Order: 2));
+        projection.AddZone(new(3, ViewZoneAnchor.AfterLine, 2, 10, Order: 1));
+        projection.AddZone(new(4, ViewZoneAnchor.AfterLine, 2, 10, Order: 1));
+        projection.AddZone(new(5, ViewZoneAnchor.AfterLine, 3, 10));
+
+        var visible = new List<VisibleProjectionZone>();
+        projection.GetVisibleZones(0, 1000, visible);
+        Assert.Equal([1, 3, 4, 2, 5], visible.Select(z => z.ZoneId));
+
+        // Removing line 3 moves its zone onto the last line without breaking the order there.
+        projection.AddZone(new(6, ViewZoneAnchor.AfterLine, 4, 10, Order: -1));
+        projection.ApplyLineDelta(2, 4, -2);
+        projection.GetVisibleZones(0, 1000, visible);
+        Assert.Equal([6, 1, 5], visible.Where(z => z.ZoneId is 1 or 5 or 6).Select(z => z.ZoneId));
+    }
+
+    [Fact]
+    public void LayoutProjection_MoveCursor_WalksLinesAndStopsInBothDirections()
+    {
+        var projection = new LayoutProjection();
+        projection.Reset(3, 20, wordWrap: false);
+        projection.AddZone(new(1, ViewZoneAnchor.BeforeLine, 0, 10, IsCursorStop: true));
+        projection.AddZone(new(2, ViewZoneAnchor.AfterLine, 0, 10, Order: 2, IsCursorStop: true));
+        projection.AddZone(new(3, ViewZoneAnchor.AfterLine, 0, 10, Order: 1, IsCursorStop: true));
+        projection.AddZone(new(4, ViewZoneAnchor.BeforeLine, 1, 10)); // A separator is not a stop.
+        projection.AddZone(new(5, ViewZoneAnchor.AfterLine, 2, 10, IsCursorStop: true));
+
+        (int, int)[] expected = [(0, 1), (0, -1), (0, 3), (0, 2), (1, -1), (2, -1), (2, 5)];
+        var at = expected[0];
+        foreach (var next in expected[1..]) Assert.Equal(next, at = projection.MoveCursor(at.Item1, at.Item2, 1));
+        Assert.Equal(at, projection.MoveCursor(at.Item1, at.Item2, 1));
+        foreach (var next in expected[..^1].Reverse()) Assert.Equal(next, at = projection.MoveCursor(at.Item1, at.Item2, -1));
+        Assert.Equal(at, projection.MoveCursor(at.Item1, at.Item2, -1));
+
+        // A host can activate a zone that is not a stop. The cursor leaves it in display order.
+        Assert.Equal((1, -1), projection.MoveCursor(1, 4, 1));
+        Assert.Equal((0, 2), projection.MoveCursor(1, 4, -1));
+    }
+
+    [Fact]
     public void LayoutProjection_RandomizedStress_MatchesNaiveReference()
     {
         var rng = new Random(42);

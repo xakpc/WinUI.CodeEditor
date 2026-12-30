@@ -6,14 +6,14 @@ namespace Xakpc.WinUI.CodeEditor.Core;
 /// <param name="Start">Zero-based UTF-16 start offset within the logical line.</param>
 /// <param name="Length">Length of this sub-row in UTF-16 code units.</param>
 /// <param name="VisualCols">Display column width consumed by this sub-row after tab expansion.</param>
-public readonly record struct WrapSlice(int Start, int Length, int VisualCols);
+internal readonly record struct WrapSlice(int Start, int Length, int VisualCols);
 
 /// <summary>
 /// Deterministic, grapheme-safe monospace word-wrap layout calculator.
 /// Produces contiguous sub-row slices covering <c>[0..line.Length)</c> so each visual sub-row
 /// renders at fixed pitch without allocating oversized multi-line DirectWrite layouts.
 /// </summary>
-public static class WordWrapMetrics
+internal static class WordWrapMetrics
 {
     /// <summary>
     /// Computes wrapped sub-row slices for <paramref name="line"/> and writes them into <paramref name="output"/>.

@@ -9,7 +9,7 @@ namespace Xakpc.WinUI.CodeEditor.Core;
 /// <see cref="Offset"/>, insert <see cref="InsertText"/>, and restore selection to
 /// [<see cref="Anchor"/>, <see cref="Caret"/>].
 /// </summary>
-public readonly record struct EditDelta(
+internal readonly record struct EditDelta(
     int Offset,
     int RemoveLength,
     string InsertText,
@@ -25,7 +25,7 @@ public readonly record struct EditDelta(
 /// undo unit on a word boundary (whitespace/newline), an insert↔delete flip, a caret jump, a
 /// selection/multi-char change (paste/replace), or an idle pause (<paramref name="coalesceMs"/>).
 /// </summary>
-public sealed class EditHistory(int maxDepth = 200, long coalesceMs = 600, int maxUndoChars = 2_000_000)
+internal sealed class EditHistory(int maxDepth = 200, long coalesceMs = 600, int maxUndoChars = 2_000_000)
 {
     private enum EditKind : byte { None, Insert, Delete }
 

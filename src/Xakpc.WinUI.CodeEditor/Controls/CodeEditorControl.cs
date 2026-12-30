@@ -179,8 +179,7 @@ public sealed partial class CodeEditorControl : UserControl
         DismissHover();
         CloseContextMenu();
         _transaction = null;
-        _pendingScrollLine = null;
-        _pendingScrollZoneId = null;
+        _pendingScroll = null;
 
         int oldCount = LineCount;
         _doc.SetText(text);
@@ -357,6 +356,7 @@ public sealed partial class CodeEditorControl : UserControl
     private void CommitEdit(int first, int oldEnd, int delta, long timestamp, bool suppressHostSync = false)
     {
         _pendingExport = null;
+        _activeZone = null;
         // Restore the width counts before a hover callback or custom lexer can query the view.
         int newEnd = oldEnd + delta;
         UpdateWidths(first, newEnd, false);
@@ -386,7 +386,7 @@ public sealed partial class CodeEditorControl : UserControl
         }
     }
 
-    private void NotifySelection()
+    private void NotifySelection(bool reveal = true)
     {
         if (_caretDp != _doc.Caret)
         {
@@ -396,12 +396,15 @@ public sealed partial class CodeEditorControl : UserControl
         int active = _doc.Caret.Line;
         int prevActive = _lastActiveLine;
         _lastActiveLine = active;
+        var prevZone = _lastActiveZone;
+        _lastActiveZone = _activeZone;
 
-        EnsureCaretVisible(repaint: false);
+        if (reveal) EnsureCaretVisible(repaint: false);
         Repaint();
         ResetBlink(positionCaret: false);
         SelectionChanged?.Invoke(this, EventArgs.Empty);
-        if (SelectionMode == EditorSelectionMode.LineCursor && prevActive != active)
-            LineCursorChanged?.Invoke(this, new LineCursorChangedEventArgs(prevActive, active));
+        if (SelectionMode == EditorSelectionMode.LineCursor &&
+            (prevActive != active || !ReferenceEquals(prevZone, _lastActiveZone)))
+            LineCursorChanged?.Invoke(this, new LineCursorChangedEventArgs(prevActive, active, prevZone, _lastActiveZone));
     }
 }

@@ -17,7 +17,7 @@ flowchart LR
 - `MainPage` owns the title bar, search box, `NavigationView`, and Back history. Home is the first view.
 - `Gallery.cs` defines four groups and 16 language cards, including plain text.
   - **Fundamentals**: `Workbench`, `Word wrap & selection`, `Syntax & palettes`
-  - **Feature examples**: `Decorations`, `Gutter lanes`, `View zones`, `Hover, pointer & paste`
+  - **Feature examples**: `Decorations`, `Gutter lanes`, `View zones`, `Keys & navigation`, `Hover, pointer & paste`
   - **Recipes**: `Extensions & IDE`, `HTTP runner`, `Code review diff`, `Custom plugin`
   - **Testing**: `Multiple editors`, `Stress bench`, `Edge cases`
 - Use Ctrl+F to search and Alt+Left to go back. A language selection opens `Workbench` with that language.
@@ -38,7 +38,7 @@ Keep `CopyToPublishDirectory="PreserveNewest"` on the PNG project entry. The unp
 
 ## ControlExample pattern
 
-The six scrollable feature pages (`IsScrollableGallery = true`) stack reusable `Controls/ControlExample` cards inside `GalleryHost`:
+The seven scrollable feature pages (`IsScrollableGallery = true`) stack reusable `Controls/ControlExample` cards inside `GalleryHost`:
 
 - Each card renders a live `CodeEditorControl` on the left and optional `Options` and `Output` panels on the right.
 - A collapsible `Expander` ("Source code") at the bottom shows copyable **XAML** and **C#** tabs in a read-only `CodeEditorControl`.

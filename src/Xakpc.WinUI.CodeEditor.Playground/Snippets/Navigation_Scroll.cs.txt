@@ -1,0 +1,11 @@
+// LoadText clears the view zones and scrolls to the top.
+double offset = Editor.VerticalOffset;
+Editor.LoadText(updatedText);
+AddViewZones();
+Editor.ScrollToVerticalOffset(offset);
+
+Editor.RevealLine(249);                  // scrolls only if the line is not visible
+Editor.ScrollToLine(249, center: true);  // always centers the line
+
+Editor.ViewChanged += (_, _) =>
+    Status.Text = $"{Editor.VerticalOffset:F0} of {Editor.ScrollableHeight:F0}";

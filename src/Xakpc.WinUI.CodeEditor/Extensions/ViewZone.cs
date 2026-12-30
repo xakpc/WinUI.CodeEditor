@@ -53,6 +53,18 @@ public sealed class ViewZone
     /// </summary>
     public bool KeepAlive { get; set; }
 
+    /// <summary>
+    /// Position among zones with the same anchor and line. Lower values are nearer the top.
+    /// Zones with equal values keep the order in which they were added.
+    /// </summary>
+    public int Order { get; init; }
+
+    /// <summary>
+    /// When true, the arrow keys and clicks can move the line cursor onto this zone in
+    /// <see cref="EditorSelectionMode.LineCursor"/> mode.
+    /// </summary>
+    public bool IsCursorStop { get; init; }
+
     /// <summary>Optional host metadata associated with this View Zone.</summary>
     public object? Tag { get; set; }
 

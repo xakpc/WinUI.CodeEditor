@@ -14,10 +14,13 @@ public enum ViewZoneAnchor : byte
 /// <param name="Anchor">Placement relative to <paramref name="LineIndex"/>.</param>
 /// <param name="LineIndex">Zero-based logical line index this zone attaches to.</param>
 /// <param name="Height">Height of the zone in DIPs (non-negative).</param>
-public readonly record struct ProjectionZone(int Id, ViewZoneAnchor Anchor, int LineIndex, double Height);
+/// <param name="Order">Position among zones with the same anchor and line. Equal values keep insertion order.</param>
+/// <param name="IsCursorStop">True when the line cursor can stop on the zone.</param>
+internal readonly record struct ProjectionZone(
+    int Id, ViewZoneAnchor Anchor, int LineIndex, double Height, int Order = 0, bool IsCursorStop = false);
 
 /// <summary>Vertical geometry of one visible View Zone in document coordinates.</summary>
-public readonly record struct VisibleProjectionZone(
+internal readonly record struct VisibleProjectionZone(
     int ZoneId,
     int LineIndex,
     ViewZoneAnchor Anchor,
@@ -30,7 +33,7 @@ public readonly record struct VisibleProjectionZone(
 /// <param name="SubRow">Zero-based wrapped sub-row index within <paramref name="LineIndex"/> when not in a View Zone.</param>
 /// <param name="ViewZoneId">Identifier of the hit View Zone, or -1 when hitting a code row.</param>
 /// <param name="LocalY">Offset from the top of the hit code line or View Zone in DIPs.</param>
-public readonly record struct YHitResult(
+internal readonly record struct YHitResult(
     bool IsViewZone,
     int LineIndex,
     int SubRow,
@@ -43,7 +46,7 @@ public readonly record struct YHitResult(
 /// Uses an O(1) zero-allocation fast path whenever <see cref="WordWrap"/> is <c>false</c> and
 /// no View Zones are registered; switches seamlessly to a Fenwick tree otherwise.
 /// </summary>
-public sealed class LayoutProjection
+internal sealed class LayoutProjection
 {
     private int _lineCount = 1;
     private double _pitch = 20;
@@ -204,7 +207,7 @@ public sealed class LayoutProjection
             list = [];
             dict[line] = list;
         }
-        list.Add(normalized);
+        InsertOrdered(list, normalized);
         _zoneIndex[normalized.Id] = (normalized.Anchor, line);
 
         if (normalized.Anchor == ViewZoneAnchor.BeforeLine)
@@ -526,6 +529,50 @@ public sealed class LayoutProjection
         }
     }
 
+    /// <summary>
+    /// Moves a line cursor one stop up or down through code lines and cursor-stop zones in display order.
+    /// A zone id of -1 means the code line. Returns the same stop at either end of the document.
+    /// </summary>
+    public (int LineIndex, int ZoneId) MoveCursor(int lineIndex, int zoneId, int direction)
+    {
+        int step = direction < 0 ? -1 : 1;
+        int line = Math.Clamp(lineIndex, 0, _lineCount - 1);
+        if (_zoneIndex.TryGetValue(zoneId, out var location)) line = location.LineIndex;
+        else zoneId = -1;
+
+        var stops = new List<int>();
+        CollectCursorStops(line, zoneId, stops);
+        int next = stops.IndexOf(zoneId) + step;
+        if (next >= 0 && next < stops.Count) return (line, stops[next]);
+        if (line + step < 0 || line + step >= _lineCount) return (line, zoneId);
+
+        line += step;
+        CollectCursorStops(line, zoneId, stops);
+        return (line, step > 0 ? stops[0] : stops[^1]);
+    }
+
+    private void CollectCursorStops(int line, int current, List<int> stops)
+    {
+        stops.Clear();
+        Collect(_beforeZones);
+        stops.Add(-1);
+        Collect(_afterZones);
+
+        void Collect(Dictionary<int, List<ProjectionZone>> map)
+        {
+            if (!map.TryGetValue(line, out var list)) return;
+            foreach (var zone in list)
+                if (zone.IsCursorStop || zone.Id == current) stops.Add(zone.Id);
+        }
+    }
+
+    private static void InsertOrdered(List<ProjectionZone> list, ProjectionZone zone)
+    {
+        int index = list.Count;
+        while (index > 0 && list[index - 1].Order > zone.Order) index--;
+        list.Insert(index, zone);
+    }
+
     private void MaterializeTree()
     {
         EnsureCapacity(_lineCount);
@@ -582,7 +629,7 @@ public sealed class LayoutProjection
                 dest = [];
                 map[targetLine] = dest;
             }
-            dest.Add(z);
+            InsertOrdered(dest, z);
         }
     }
 

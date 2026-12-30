@@ -33,6 +33,32 @@ flowchart LR
 - Selection endpoints are UTF-16 positions. The end is exclusive.
 - Read-only mode blocks user edits, undo, and redo. Hosts can still load documents.
 
+- The document, history, projection, wrap and cursor canvas types are internal. `TextMetrics`, `TextPosition` and the types in `Extensions` and `Syntax` are public. Make a type public only if a host needs it.
+- `GetOffset` and `GetPosition` use flat UTF-16 offsets. Each line separator counts as one character, also for CRLF.
+- `CopyLineWithoutSelection` is true by default. If it is false, `CanCopy` and `CanCut` need a selection.
+
+## Host navigation
+
+`CodeEditorControl.Navigation.cs` contains the scroll position, the zone cursor and the key preview. Karve and Verdict need these contracts.
+
+```csharp
+double offset = editor.VerticalOffset;
+editor.LoadText(rebuiltDiff);
+AddViewZones(editor);
+editor.ScrollToVerticalOffset(offset);
+```
+
+- `LoadText` clears the zones and moves to the top. A host restores the offset after it adds the zones.
+- `ScrollToLine` and `ScrollToViewZone` put the target at the top or center. `RevealLine` and `RevealViewZone` move the shortest distance. Before layout, the control keeps only the last scroll request.
+- The first measurement of a zone can be larger than the estimate. `RevealViewZone` reveals the zone again after this measurement.
+- `ViewChanged` reports a change of an offset, a scroll range or the viewport height. The control compares the values, thus one change sends one event.
+- `ViewZone.Order` sorts zones with the same anchor and line. Equal values keep the insertion order.
+- In `LineCursor` mode, Up, Down and clicks stop on zones with `IsCursorStop`. `LayoutProjection.MoveCursor` calculates the next stop. `ActiveViewZone` can hold a zone that is not a stop. The caret then has the anchor line and column zero.
+- A click activates a zone but does not scroll. A scroll during the press can move the button away from the pointer.
+- An edit, a load, a selection change or the removal of the zone moves the cursor back to a line. `LineCursorChanged` also reports changes between zones.
+- `PreviewEditorKeyDown` occurs before the editor commands, also when `IsInputLocked` is true. `Handled` consumes the key. `PassThrough` keeps the key for the page. Both stop the character input for that key. A handler on the inherited `PreviewKeyDown` event of the control runs after the editor.
+- `ShowCaretWhenInputLocked` shows the caret during animated edits.
+
 ## Transactions
 
 `BeginEditTransaction` starts an [edit journal](text-and-undo.md) and stops the text timer. All replacements in the transaction update the view. The journal includes replacements with `recordUndo: false`. Undo and redo are unavailable during the transaction. Commit makes one undo entry if the text changed. It updates the text property and sends one `DocumentChanged` event with the old range and the net change in line count. A load cancels the transaction.
@@ -58,6 +84,7 @@ editor.Undo();
 | CodeEditorControl.Rendering.cs | Fast-path and wrapped layout cache, decorations, theme colors, scroll bounds, and selection |
 | CodeEditorControl.Extensions.cs | Line and range decorations, composable gutter lanes, widget pools, and hover card |
 | CodeEditorControl.ViewZones.cs | Interstitial XAML View Zone virtualization, coalesced height commits, and focus isolation |
+| CodeEditorControl.Navigation.cs | Scroll position, offsets, zone cursor, key preview, and host options |
 | CodeEditorControl.Input.cs | Keys, text, pointer, hit-test, hover, line-cursor navigation, and drag timer |
 | CodeEditorControl.Commands.cs | History, public clipboard commands (`Cut`, `Copy`, `Paste`, `BeforePaste`), indentation, and deletion |
 | CodeEditorControl.ContextMenu.cs | Extensible right-click and keyboard (`Shift+F10`) `MenuFlyout` with ordered groups and gutter routing |
@@ -78,7 +105,7 @@ One Win2D canvas draws the text, selection and gutter. Each visible slot holds t
 
 Zero-size XAML theme probes inside `CodeEditorControl.xaml` resolve WinUI 3 system brushes (`SolidBackgroundFillColor*Brush`, `TextFillColor*Brush`, `DividerStrokeColorDefaultBrush`, `SubtleFillColorSecondaryBrush`, `ControlStrokeColorDefaultBrush`, `ControlFillColorDisabledBrush`, and `AccentFillColorSelectedTextBackgroundBrush`) in the control's `ActualTheme`. Host brush overrides in control or application resources take precedence. `ContrastPreview` and system high contrast use `UISettings.UIElementColor`.
 
-The control defaults to an opaque Fluent system surface with ClearType text antialiasing. If a host sets a translucent or transparent `Background` or `CodeEditorBackgroundBrush`, the renderer switches to Grayscale antialiasing and leaves the gutter background transparent unless overridden. The control honors standard `Control` properties (`Background`, `Foreground`, `FontFamily`, `FontSize`, `BorderBrush`, `BorderThickness`, `CornerRadius`, `Padding`), enables system focus visuals with `ControlCornerRadius` and `TextControlBorderThemeThickness`, and applies `TextFillColorDisabledBrush` and `ControlFillColorDisabledBrush` when `IsEnabled` is false. Resolve packaged `ms-appx:///` font URIs to local files under the application directory so unpackaged apps load fonts reliably. The XAML caret blinks every 530 ms without a canvas redraw. The drag timer runs every 50 ms outside the viewport. Unload stops timers, releases pointer capture, removes event handlers from external sources and releases drawing resources. Reload creates a new canvas.
+The control defaults to an opaque Fluent system surface with ClearType text antialiasing. If a host sets a translucent or transparent `Background` or `CodeEditorBackgroundBrush`, the renderer switches to Grayscale antialiasing and leaves the gutter background transparent unless overridden. The control honors standard `Control` properties (`Background`, `Foreground`, `FontFamily`, `FontSize`, `BorderBrush`, `BorderThickness`, `CornerRadius`, `Padding`), enables system focus visuals with `ControlCornerRadius` and `TextControlBorderThemeThickness`, and applies `TextFillColorDisabledBrush` and `ControlFillColorDisabledBrush` when `IsEnabled` is false. Resolve packaged `ms-appx:///` font URIs to local files under the application directory so unpackaged apps load fonts reliably. `ResolveFontFamily` reads a list such as `ms-appx:///Fonts/My.ttf#My, Cascadia Mono, Consolas` from left to right and gives Win2D the first font that is available. Do not give a list to Win2D: it shows Segoe UI without an error. If no font in the list is available, the editor uses the included Hack font. The XAML caret blinks every 530 ms without a canvas redraw. The drag timer runs every 50 ms outside the viewport. Unload stops timers, releases pointer capture, removes event handlers from external sources and releases drawing resources. Reload creates a new canvas.
 
 ## Scroll Bounds
 

@@ -1,10 +1,13 @@
 #if EDITOR_PERF
 using System.Diagnostics;
 using Microsoft.UI.Xaml.Controls;
+using Windows.Foundation;
+using Windows.System;
 using Windows.UI;
 using Xakpc.WinUI.CodeEditor.Controls;
 using Xakpc.WinUI.CodeEditor.Core;
 using Xakpc.WinUI.CodeEditor.Extensions;
+using Xakpc.WinUI.CodeEditor.Playground.Demos;
 using Xakpc.WinUI.CodeEditor.Syntax;
 
 namespace Xakpc.WinUI.CodeEditor.Playground;
@@ -16,6 +19,8 @@ public sealed partial class MainPage
         editor.Language = SyntaxLanguage.CSharp;
         CheckTransactionsAndWidths(editor);
         log("Verified CRLF history, transaction bounds, text sync and horizontal extent");
+        await CheckHostNavigation(editor);
+        log("Verified scroll position, zone order, zone cursor, key preview and copy options");
 
         var metrics = editor.Metrics;
         var alternate = fixture.Replace("Value", "Field");
@@ -106,6 +111,140 @@ public sealed partial class MainPage
         editor.Insert("!");
         editor.FlushTextSync();
         Require(editor.HorizontalMaximum == 0 && editor.Text == "a\r\nq!\r\nz", "Stale pending export");
+    }
+
+    private static async Task CheckNavigationPage(NavigationPage page)
+    {
+        await WaitForDraw(page.ScrollSurface, 0, "scroll example");
+        foreach (string title in new[] { "Comment on line 3", "Reply on line 3", "Comment on line 13", "Comment on line 43" })
+        {
+            page.JumpToCard(1);
+            Require(page.CursorSurface.ActiveViewZone?.Tag as string == title, $"Expected the cursor on {title}");
+        }
+        await Task.Delay(100);
+        Require(page.CursorSurface.GetViewZoneElement(page.CursorSurface.ActiveViewZone!) is not null, "Jump did not reveal the card");
+
+        page.ScrollSurface.ScrollToVerticalOffset(1234);
+        page.Reload();
+        Require(page.ScrollSurface.VerticalOffset == 1234, "Reload lost the scroll position");
+    }
+
+    // The contracts that a request editor and a diff review host need.
+    private static async Task CheckHostNavigation(CodeEditorControl editor)
+    {
+        async Task Settle(string step)
+        {
+            long frame = editor.Metrics.Frames;
+            editor.RefreshGutter();
+            await WaitForDraw(editor, frame, step);
+            await Task.Delay(50); // Zone measurements commit on the dispatcher after layout.
+        }
+
+        editor.LoadText("ab\r\ncd");
+        Require(editor.GetOffset(new(1, 1)) == 4 && editor.GetPosition(4) == new TextPosition(1, 1), "CRLF offset mapping");
+
+        string text = string.Join('\n', Enumerable.Range(0, 1000).Select(i => $"line {i}"));
+        editor.LoadText(text);
+        int views = 0;
+        void CountView(object? sender, EventArgs e) => views++;
+        editor.ViewChanged += CountView;
+        editor.ScrollToVerticalOffset(5003);
+        editor.ViewChanged -= CountView;
+        Require(editor.VerticalOffset == 5003 && views == 1, "Scroll offset or ViewChanged");
+        editor.LoadText(text);
+        Require(editor.VerticalOffset == 0, "Load must reset the offset");
+        editor.ScrollToVerticalOffset(5003);
+        Require(editor.VerticalOffset == 5003, "Restore offset after a load");
+        editor.ScrollToVerticalOffset(double.MaxValue);
+        Require(editor.VerticalOffset == editor.ScrollableHeight, "Offset clamp");
+
+        editor.ScrollToLine(100);
+        double before = editor.VerticalOffset;
+        editor.RevealLine(101);
+        Require(editor.VerticalOffset == before, "Revealing a visible line must not scroll");
+        editor.RevealLine(99);
+        Require(editor.VerticalOffset < before, "Reveal above");
+        editor.RevealLine(500);
+        var bounds = editor.GetPositionBounds(new(500, 0));
+        Require(Math.Abs(bounds.Bottom - editor.ViewportHeight) < 1.5, "Reveal below must stop at the bottom edge");
+
+        editor.LoadText(text);
+        bool wasReadOnly = editor.IsReadOnly;
+        editor.IsReadOnly = true;
+        editor.SelectionMode = EditorSelectionMode.LineCursor;
+        ViewZone Card(int order, bool stop = true) => new(ViewZoneAnchor.AfterLine, 3, 20, _ => new Border { Height = 48 })
+        {
+            Order = order, IsCursorStop = stop
+        };
+        ViewZone first = Card(0), last = Card(2), composer = Card(1), separator = Card(3, stop: false);
+        foreach (var zone in new[] { first, last, composer, separator }) editor.AddViewZone(zone);
+        await Settle("ordered zones");
+        double Top(ViewZone zone) => (editor.GetViewZoneElement(zone) ?? throw new InvalidOperationException("Zone is not live"))
+            .TransformToVisual(editor).TransformPoint(new Point()).Y;
+        Require(Top(first) < Top(composer) && Top(composer) < Top(last) && Top(last) < Top(separator), "Zone order on screen");
+        Require(composer.Height == 48, "Zone measurement");
+
+        var moves = new List<LineCursorChangedEventArgs>();
+        void Record(object? sender, LineCursorChangedEventArgs e) => moves.Add(e);
+        editor.LineCursorChanged += Record;
+        editor.CaretPosition = new(3, 0);
+        foreach (var expected in new[] { first, composer, last, null })
+        {
+            Require(editor.SendKey(VirtualKey.Down, default) && ReferenceEquals(editor.ActiveViewZone, expected), "Down through zones");
+            Require(ReferenceEquals(moves[^1].CurrentZone, expected), "Zone cursor event");
+        }
+        Require(editor.ActiveLine == 4 && moves.Count == 5, "Cursor after the zones");
+        editor.SendKey(VirtualKey.Up, default);
+        Require(ReferenceEquals(editor.ActiveViewZone, last) && editor.ActiveLine == 3, "Up into the last zone");
+        await Settle("active zone");
+        editor.RemoveViewZone(last);
+        Require(editor.ActiveViewZone is null && editor.ActiveLine == 3 && moves[^1].CurrentZone is null, "Removing the active zone");
+
+        editor.ScrollToVerticalOffset(10_000);
+        editor.ActiveViewZone = first;
+        await Settle("activate offscreen zone");
+        Require(editor.VerticalOffset < 200 && editor.GetViewZoneElement(first) is not null, "Active zone must be revealed");
+        editor.LineCursorChanged -= Record;
+
+        // A host can replace a command or keep a key for the page.
+        var keys = new List<VirtualKey>();
+        void Preview(object? sender, EditorKeyEventArgs e)
+        {
+            keys.Add(e.Key);
+            if (e.Key == VirtualKey.PageDown)
+            {
+                editor.ScrollToVerticalOffset(editor.VerticalOffset + editor.ViewportHeight * 0.9);
+                e.Handled = true;
+            }
+            else if (e.Key == VirtualKey.Down) e.PassThrough = true;
+        }
+        editor.ActiveViewZone = null;
+        editor.CaretPosition = new(10, 0);
+        double start = editor.VerticalOffset;
+        editor.PreviewEditorKeyDown += Preview;
+        Require(editor.SendKey(VirtualKey.PageDown, default) && editor.ActiveLine == 10 && editor.VerticalOffset > start, "Replaced key");
+        Require(!editor.SendKey(VirtualKey.Down, default) && editor.ActiveLine == 10, "Key for the page");
+        editor.IsInputLocked = true;
+        editor.SendKey(VirtualKey.Enter, VirtualKeyModifiers.Control);
+        Require(keys[^1] == VirtualKey.Enter, "Preview while input is locked");
+        editor.IsInputLocked = false;
+        editor.PreviewEditorKeyDown -= Preview;
+
+        editor.SelectionMode = EditorSelectionMode.Caret;
+        editor.IsReadOnly = wasReadOnly;
+        editor.ClearViewZones();
+        Require(editor.CanCopy && editor.CanCut, "Line copy is the default");
+        editor.CopyLineWithoutSelection = false;
+        Require(!editor.CanCopy && !editor.CanCut, "Copy needs a selection");
+        editor.SelectAll();
+        Require(editor.CanCopy && editor.CanCut, "Copy with a selection");
+        editor.CopyLineWithoutSelection = true;
+
+        editor.IsInputLocked = true;
+        Require(!editor.CanShowCaret, "Locked caret is hidden by default");
+        editor.ShowCaretWhenInputLocked = true;
+        Require(editor.CanShowCaret, "Caret for animated edits");
+        editor.ShowCaretWhenInputLocked = editor.IsInputLocked = false;
     }
 
     private static async Task CheckDecorations(CodeEditorControl editor, Action<string> log)

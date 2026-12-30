@@ -100,15 +100,50 @@ public sealed class BeforePasteEventArgs : EventArgs
 public sealed class LineCursorChangedEventArgs : EventArgs
 {
     /// <summary>Creates line-cursor change arguments.</summary>
-    public LineCursorChangedEventArgs(int previousLine, int currentLine)
+    public LineCursorChangedEventArgs(
+        int previousLine, int currentLine, ViewZone? previousZone = null, ViewZone? currentZone = null)
     {
         PreviousLine = previousLine;
         CurrentLine = currentLine;
+        PreviousZone = previousZone;
+        CurrentZone = currentZone;
     }
 
     /// <summary>Previous zero-based active line index.</summary>
     public int PreviousLine { get; }
 
-    /// <summary>New zero-based active line index.</summary>
+    /// <summary>New zero-based active line index. For a View Zone, this is its anchor line.</summary>
     public int CurrentLine { get; }
+
+    /// <summary>View Zone that held the cursor before, or <c>null</c> for a code line.</summary>
+    public ViewZone? PreviousZone { get; }
+
+    /// <summary>View Zone that holds the cursor now, or <c>null</c> for a code line.</summary>
+    public ViewZone? CurrentZone { get; }
+}
+
+/// <summary>Event arguments raised before the editor processes a key.</summary>
+public sealed class EditorKeyEventArgs : EventArgs
+{
+    /// <summary>Creates key arguments.</summary>
+    public EditorKeyEventArgs(VirtualKey key, VirtualKeyModifiers modifiers)
+    {
+        Key = key;
+        Modifiers = modifiers;
+    }
+
+    /// <summary>The pressed key.</summary>
+    public VirtualKey Key { get; }
+
+    /// <summary>Active Control, Shift, and Alt modifiers.</summary>
+    public VirtualKeyModifiers Modifiers { get; }
+
+    /// <summary>Set true when the host processed the key. The editor and the page do not receive it.</summary>
+    public bool Handled { get; set; }
+
+    /// <summary>
+    /// Set true to make the editor ignore the key and let it continue to the page, for example to a page
+    /// shortcut on an arrow key. <see cref="Handled"/> takes precedence.
+    /// </summary>
+    public bool PassThrough { get; set; }
 }

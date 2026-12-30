@@ -8,7 +8,7 @@ namespace Xakpc.WinUI.CodeEditor.Controls;
 /// UIElement.ProtectedCursor is protected, so this subclass scopes cursor changes to the
 /// content area without leaking into the gutter or surrounding chrome.
 /// </summary>
-public sealed partial class CursorCanvas : Canvas
+internal sealed partial class CursorCanvas : Canvas
 {
     private readonly InputSystemCursor _ibeam = InputSystemCursor.Create(InputSystemCursorShape.IBeam);
     private readonly InputSystemCursor _arrow = InputSystemCursor.Create(InputSystemCursorShape.Arrow);
@@ -39,7 +39,7 @@ public sealed partial class CursorCanvas : Canvas
 /// <summary>
 /// Grid hosting the editor viewport and overlay layers with an inherited <see cref="InputSystemCursor"/>.
 /// </summary>
-public sealed partial class CursorGrid : Grid
+internal sealed partial class CursorGrid : Grid
 {
     private readonly InputSystemCursor _ibeam = InputSystemCursor.Create(InputSystemCursorShape.IBeam);
     private readonly InputSystemCursor _arrow = InputSystemCursor.Create(InputSystemCursorShape.Arrow);

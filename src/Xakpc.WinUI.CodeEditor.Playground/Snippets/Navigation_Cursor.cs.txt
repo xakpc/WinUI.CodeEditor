@@ -1,0 +1,21 @@
+Editor.AddViewZone(new ViewZone(ViewZoneAnchor.AfterLine, 2, 44, _ => CreateCard("Comment"))
+{
+    Order = 0,
+    IsCursorStop = $(IsCursorStop:lower) // arrow keys and clicks can stop here
+});
+
+Editor.LineCursorChanged += (_, e) =>
+    ShowDetails(e.CurrentLine, e.CurrentZone);
+
+Editor.PreviewEditorKeyDown += (_, e) =>
+{
+    if (e.Key == VirtualKey.N)
+    {
+        Editor.ActiveViewZone = nextCard; // moves the cursor and reveals the card
+        e.Handled = true;
+    }
+    else if (e.Key == VirtualKey.PageDown)
+    {
+        e.PassThrough = true; // the editor ignores the key and the page receives it
+    }
+};
