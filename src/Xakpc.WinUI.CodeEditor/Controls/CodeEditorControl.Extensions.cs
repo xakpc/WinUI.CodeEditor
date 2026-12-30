@@ -34,6 +34,7 @@ public sealed partial class CodeEditorControl
 
     private TextPosition? _pendingHoverPos;
     private TextPosition? _activeHoverPos;
+    private (TextPosition Start, TextPosition End)? _activeHoverRange;
     private bool _hoverVisible;
 
     /// <summary>Assigns a per-line visual decoration (background tint, gutter tint, or left accent bar).</summary>
@@ -139,6 +140,7 @@ public sealed partial class CodeEditorControl
         _pendingHoverPos = null;
         bool wasActive = _hoverVisible || _activeHoverPos is not null;
         _activeHoverPos = null;
+        _activeHoverRange = null;
         _hoverVisible = false;
         if (HoverHost is not null)
         {
@@ -175,7 +177,7 @@ public sealed partial class CodeEditorControl
             {
                 if (!ShowLineNumbers && numLane.Provider is null) continue;
                 int cols = Math.Max(1, numLane.Provider?.ColumnCount ?? 1);
-                int minDigits = Math.Max(1, numLane.Provider?.MinDigits ?? CountDigits(LineCount));
+                int minDigits = Math.Max(1, numLane.Provider?.MinDigits ?? 2);
                 int digits = Math.Max(minDigits, CountDigits(LineCount));
                 double colW = Math.Ceiling(digits * _advance);
                 double autoW = numLane.HorizontalPadding * 2 + cols * colW + Math.Max(0, cols - 1) * numLane.ColumnSpacing;
@@ -503,7 +505,10 @@ public sealed partial class CodeEditorControl
         }
     }
 
-    private void ScheduleHover(TextPosition pos)
+    internal bool IsHoverCardVisible => _hoverVisible;
+    internal double HoverCardLeft => Canvas.GetLeft(HoverHost);
+
+    internal void ScheduleHover(TextPosition pos)
     {
         if (HoverRequested is null || IsInputLocked)
         {
@@ -512,7 +517,14 @@ public sealed partial class CodeEditorControl
             return;
         }
 
-        if (_activeHoverPos == pos) return;
+        if (_activeHoverPos == pos ||
+            _activeHoverRange is { } range && pos >= range.Start && pos <= range.End)
+        {
+            // The pointer came back before the delay ended. Do not replace the current hover.
+            _pendingHoverPos = null;
+            _hoverTimer.Stop();
+            return;
+        }
         if (_pendingHoverPos == pos && _hoverTimer.IsRunning) return;
 
         _pendingHoverPos = pos;
@@ -535,6 +547,7 @@ public sealed partial class CodeEditorControl
         HoverRequested.Invoke(this, args);
 
         _activeHoverPos = pos;
+        _activeHoverRange = args.Range;
         if (args.Content is null)
         {
             if (HoverHost.Visibility != Visibility.Collapsed)
@@ -555,8 +568,9 @@ public sealed partial class CodeEditorControl
         double cardW = HoverHost.DesiredSize.Width;
         double cardH = HoverHost.DesiredSize.Height;
 
+        if (args.Range is { } range) bounds = GetPositionBounds(range.Start);
         double left = Math.Clamp(bounds.X, 8, Math.Max(8, Viewport.ActualWidth - cardW - 8));
-        double top = bounds.Y + bounds.Height + 4;
+        double top = Math.Max(8, bounds.Y + bounds.Height + 4);
         if (top + cardH > Viewport.ActualHeight - 8)
             top = Math.Max(8, bounds.Y - cardH - 4);
 

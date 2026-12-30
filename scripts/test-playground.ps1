@@ -26,7 +26,9 @@ if ($Package) {
     }
 }
 if (!$SkipPublish) {
-    dotnet publish $appProject -c Release -r win-x64 -p:WindowsPackageType=None -p:EditorPerf=true -o $publish @extra
+    # Visual Studio can write StoreOnly to the .csproj.user file. That mode makes a package during publish.
+    dotnet publish $appProject -c Release -r win-x64 -p:WindowsPackageType=None -p:EditorPerf=true `
+        -p:UapAppxPackageBuildMode=SideloadOnly -p:GenerateAppxPackageOnBuild=false -o $publish @extra
     if ($LASTEXITCODE) { throw "Native AOT publish failed ($LASTEXITCODE)" }
 }
 foreach ($file in 'Hack-Regular.ttf','Hack-Italic.ttf','Hack-Bold.ttf','Hack-BoldItalic.ttf','Hack-LICENSE.md') {

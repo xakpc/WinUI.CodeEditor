@@ -255,7 +255,8 @@ public sealed partial class HttpRunnerPage : Page
 
     private void OnHoverRequested(object? sender, EditorHoverEventArgs e)
     {
-        if (!TryHitVariable(e.LineText, e.Position.Col, out string varName)) return;
+        if (!TryHitVariable(e.LineText, e.Position.Col, out string varName, out int start, out int end)) return;
+        e.Range = (new(e.Position.Line, start), new(e.Position.Line, end));
         bool found = _vars.TryGetValue(varName, out string? value);
         bool secret = varName.Contains("token", StringComparison.OrdinalIgnoreCase) ||
                       varName.Contains("secret", StringComparison.OrdinalIgnoreCase);
@@ -374,13 +375,14 @@ public sealed partial class HttpRunnerPage : Page
         return $"### Converted from cURL\n{method} {url}\nAccept: application/json";
     }
 
-    private static bool TryHitVariable(string line, int col, out string name)
+    private static bool TryHitVariable(string line, int col, out string name, out int start, out int end)
     {
         foreach (Match m in TemplateVarRegex().Matches(line))
         {
             if (col >= m.Index && col <= m.Index + m.Length)
             {
                 name = m.Groups[1].Value.Trim();
+                (start, end) = (m.Index, m.Index + m.Length);
                 return name.Length > 0;
             }
         }
@@ -392,10 +394,12 @@ public sealed partial class HttpRunnerPage : Page
             if (eq > 1 && col >= lead && col <= lead + eq)
             {
                 name = trimmed[1..eq].Trim();
+                (start, end) = (lead, lead + eq);
                 return name.Length > 0;
             }
         }
         name = string.Empty;
+        (start, end) = (0, 0);
         return false;
     }
 

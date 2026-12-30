@@ -21,6 +21,8 @@ public sealed partial class MainPage
         log("Verified CRLF history, transaction bounds, text sync and horizontal extent");
         await CheckHostNavigation(editor);
         log("Verified scroll position, zone order, zone cursor, key preview and copy options");
+        await CheckHoverAndGutter(editor);
+        log("Verified hover range, gutter widget focus policy and line number width");
 
         var metrics = editor.Metrics;
         var alternate = fixture.Replace("Value", "Field");
@@ -256,6 +258,70 @@ public sealed partial class MainPage
         editor.ShowCaretWhenInputLocked = true;
         Require(editor.CanShowCaret, "Caret for animated edits");
         editor.ShowCaretWhenInputLocked = editor.IsInputLocked = false;
+    }
+
+    private static async Task CheckHoverAndGutter(CodeEditorControl editor)
+    {
+        editor.LoadText("get {{host}} now\nend");
+        int requests = 0;
+        bool useRange = true;
+        void Hover(object? sender, EditorHoverEventArgs e)
+        {
+            requests++;
+            if (e.Position.Line != 0 || e.Position.Col is < 4 or > 12) return;
+            if (useRange) e.Range = (new(0, 4), new(0, 12));
+            e.Content = new TextBlock { Text = "host" };
+        }
+        async Task MoveTo(int line, int col)
+        {
+            editor.ScheduleHover(new(line, col));
+            await Task.Delay(editor.HoverDelayMs + 80);
+        }
+        editor.HoverRequested += Hover;
+        await MoveTo(0, 8);
+        Require(requests == 1 && editor.IsHoverCardVisible, "Hover card did not open");
+        Require(Math.Abs(editor.HoverCardLeft - editor.GetPositionBounds(new(0, 4)).X) < 1, "Hover card is not at the range start");
+        await MoveTo(0, 12);
+        await MoveTo(0, 4);
+        Require(requests == 1 && editor.IsHoverCardVisible, "Hover restarted inside its range");
+        editor.ScheduleHover(new(1, 1));
+        await MoveTo(0, 6);
+        Require(requests == 1 && editor.IsHoverCardVisible, "Short exit replaced the hover");
+        await MoveTo(1, 1);
+        Require(requests == 2 && !editor.IsHoverCardVisible, "Hover stayed open outside its range");
+        useRange = false;
+        await MoveTo(0, 8);
+        await MoveTo(0, 9);
+        Require(requests == 4, "Hover without a range must follow the position");
+        editor.HoverRequested -= Hover;
+        editor.DismissHover();
+
+        var widgets = new List<Button>();
+        var lane = new WidgetGutterLane(40)
+        {
+            HasWidget = line => line < 2,
+            CreateWidget = () =>
+            {
+                var button = new Button { Content = "Run" };
+                if (widgets.Count == 1) button.AllowFocusOnInteraction = true;
+                widgets.Add(button);
+                return button;
+            }
+        };
+        editor.SetGutterLanes(new GutterLane[] { new LineNumberGutterLane(), lane });
+        editor.UpdateLayout();
+        await Task.Delay(50);
+        Require(widgets.Count == 2 && !widgets[0].AllowFocusOnInteraction && widgets[1].AllowFocusOnInteraction,
+            "Gutter widgets must leave focus in the editor unless the host changes the property");
+
+        double TextLeft(int lines)
+        {
+            editor.LoadText(string.Join('\n', Enumerable.Repeat("x", lines)));
+            editor.UpdateLayout();
+            return editor.GetPositionBounds(new(0, 0)).X;
+        }
+        Require(TextLeft(9) == TextLeft(10) && TextLeft(100) > TextLeft(99), "Line number lane needs two digits");
+        editor.SetGutterLanes(null);
     }
 
     private static async Task CheckDecorations(CodeEditorControl editor, Action<string> log)

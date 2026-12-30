@@ -183,7 +183,7 @@ Editor.SetGutterLanes(new GutterLane[]
 });
 ```
 
-For persistent per-line controls (such as `Run` buttons next to requests in an `.http` file), leave `ShowOnlyOnHover = false` and set `HasWidget = line => IsRunnable(line)` so the lane pools only the visible buttons.
+For persistent per-line controls (such as `Run` buttons next to requests in an `.http` file), leave `ShowOnlyOnHover = false` and set `HasWidget = line => IsRunnable(line)` so the lane pools only the visible buttons. A click on a widget keeps keyboard focus in the editor. For a widget that needs focus, such as a `TextBox`, set `AllowFocusOnInteraction = true` on it.
 
 ### Inline XAML view zones
 
@@ -261,8 +261,10 @@ using Xakpc.WinUI.CodeEditor.Extensions;
 Editor.HoverDelayMs = 300;
 Editor.HoverRequested += (_, e) =>
 {
-    if (TryResolveSymbol(e.LineText, e.Position.Col, out string summary))
-        e.Content = new TextBlock { Text = summary };
+    if (!TryResolveSymbol(e.LineText, e.Position.Col, out string summary, out int start, out int end)) return;
+    e.Content = new TextBlock { Text = summary };
+    // Optional: keep one card, anchored to the token start, while the pointer stays on the token
+    e.Range = (new(e.Position.Line, start), new(e.Position.Line, end));
 };
 
 // 2. Ctrl+Click navigation on URLs or identifiers

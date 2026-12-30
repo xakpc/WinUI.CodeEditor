@@ -27,6 +27,8 @@ public sealed partial class CodeEditorControl
         Overlay.PointerPressed += Press;
         Overlay.PointerMoved += Drag;
         Overlay.PointerExited += (_, _) => DismissHover();
+        // Buttons mark the press as handled. Listen to handled events also.
+        GutterWidgetLayer.AddHandler(PointerPressedEvent, new PointerEventHandler(PressGutterWidget), true);
         GutterWidgetLayer.PointerEntered += (_, _) => SetEditorCursor(InputSystemCursorShape.Arrow);
         Viewport.PointerExited += (_, _) =>
         {
@@ -38,6 +40,14 @@ public sealed partial class CodeEditorControl
         Overlay.PointerCaptureLost += (_, _) => StopDrag();
         Overlay.PointerCanceled += (_, _) => StopDrag();
         PointerWheelChanged += Wheel;
+    }
+
+    // GutterWidgetLayer sets AllowFocusOnInteraction to false and its children inherit the value.
+    // A widget that needs focus after a click, such as a TextBox, sets the property to true.
+    private void PressGutterWidget(object sender, PointerRoutedEventArgs args)
+    {
+        if (args.OriginalSource is FrameworkElement { AllowFocusOnInteraction: true }) return;
+        if (!_focused || IsFocusInsideChildOverlay()) Focus(FocusState.Pointer);
     }
 
     private static bool Down(VirtualKey key) =>

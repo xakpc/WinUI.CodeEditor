@@ -39,6 +39,14 @@ public sealed class EditorHoverEventArgs : EventArgs
     public string LineText { get; }
 
     /// <summary>
+    /// Optional document range that this hover describes, such as a whole identifier. While the pointer stays
+    /// between <c>Start</c> and <c>End</c>, both edges included, the editor keeps the current hover and does not raise
+    /// <c>HoverRequested</c> again. The built-in card is anchored to <c>Start</c>.
+    /// Leave <c>null</c> to limit the hover to <see cref="Position"/>.
+    /// </summary>
+    public (TextPosition Start, TextPosition End)? Range { get; set; }
+
+    /// <summary>
     /// Optional lightweight <see cref="UIElement"/> to display inside the editor's clamped hover card overlay.
     /// Leave <c>null</c> to suppress the built-in hover popup or manage positioning externally.
     /// </summary>

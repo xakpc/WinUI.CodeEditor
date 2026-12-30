@@ -59,6 +59,24 @@ editor.ScrollToVerticalOffset(offset);
 - `PreviewEditorKeyDown` occurs before the editor commands, also when `IsInputLocked` is true. `Handled` consumes the key. `PassThrough` keeps the key for the page. Both stop the character input for that key. A handler on the inherited `PreviewKeyDown` event of the control runs after the editor.
 - `ShowCaretWhenInputLocked` shows the caret during animated edits.
 
+## Hover and gutter focus
+
+```csharp
+editor.HoverRequested += (_, e) =>
+{
+    var (start, end) = TextMetrics.GetWordRange(e.LineText, e.Position.Col);
+    e.Range = (new(e.Position.Line, start), new(e.Position.Line, end));
+    e.Content = new TextBlock { Text = e.LineText[start..end] };
+};
+```
+
+- `EditorHoverEventArgs.Range` is optional. While the pointer stays in the range, the editor keeps the hover and sends no new request. The two edges are in the range, because a hit test rounds to the nearest column. The card starts at `Range.Start`.
+- The range also applies if `Content` is null. A host that shows its own card gets the same behavior.
+- If the pointer returns to the range before the delay ends, `ScheduleHover` removes the pending request.
+- `GutterWidgetLayer` sets `AllowFocusOnInteraction` to false, and its widgets inherit the value. A click thus keeps focus in the editor. `PressGutterWidget` moves focus to the editor if a different element had it.
+- A host sets `AllowFocusOnInteraction` to true on a widget that needs focus. The Tab key can always move focus to a widget. The editor ignores keys while a child widget has focus.
+- A `LineNumberGutterLane` without a provider reserves two digits, the same as the default gutter. `ILineNumberProvider.MinDigits` replaces this value.
+
 ## Transactions
 
 `BeginEditTransaction` starts an [edit journal](text-and-undo.md) and stops the text timer. All replacements in the transaction update the view. The journal includes replacements with `recordUndo: false`. Undo and redo are unavailable during the transaction. Commit makes one undo entry if the text changed. It updates the text property and sends one `DocumentChanged` event with the old range and the net change in line count. A load cancels the transaction.

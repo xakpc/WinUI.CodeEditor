@@ -132,7 +132,11 @@ public sealed class WidgetGutterLane : GutterLane
     /// <summary>Fast predicate returning true when a logical line should show a widget.</summary>
     public Func<int, bool>? HasWidget { get; set; }
 
-    /// <summary>Creates a pooled <see cref="UIElement"/> instance for this lane.</summary>
+    /// <summary>
+    /// Creates a pooled <see cref="UIElement"/> instance for this lane. A click on a widget keeps keyboard focus in
+    /// the editor. Set <see cref="FrameworkElement.AllowFocusOnInteraction"/> to true on a widget that needs focus,
+    /// such as a text box.
+    /// </summary>
     public Func<UIElement>? CreateWidget { get; set; }
 
     /// <summary>Binds or updates a pooled <see cref="UIElement"/> for <c>lineIndex</c>.</summary>

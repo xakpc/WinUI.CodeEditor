@@ -43,7 +43,7 @@
                 <local:CursorCanvas x:Name="Overlay" Background="Transparent">
                     <Rectangle x:Name="Caret" Width="2" Opacity="0" IsHitTestVisible="False" />
                 </local:CursorCanvas>
-                <Canvas x:Name="GutterWidgetLayer" Visibility="Collapsed" />
+                <Canvas x:Name="GutterWidgetLayer" AllowFocusOnInteraction="False" Visibility="Collapsed" />
                 <Canvas x:Name="ViewZoneLayer" Visibility="Collapsed" />
                 <Canvas x:Name="HoverOverlay" IsHitTestVisible="False" Visibility="Collapsed">
                     <Border x:Name="HoverHost"

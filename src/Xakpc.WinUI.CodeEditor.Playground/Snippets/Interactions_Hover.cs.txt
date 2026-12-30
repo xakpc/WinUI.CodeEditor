@@ -1,15 +1,18 @@
 Editor.HoverDelayMs = $(HoverDelayMs);
 Editor.HoverRequested += (sender, args) =>
 {
-    string word = ExtractWord(args.LineText, args.Position.Col);
-    if (string.IsNullOrEmpty(word)) return;
+    var (start, end) = FindWord(args.LineText, args.Position.Col);
+    if (start == end) return;
+    string word = args.LineText[start..end];
+    // Keep this card while the pointer stays on the word.
+    args.Range = (new(args.Position.Line, start), new(args.Position.Line, end));
     args.Content = new StackPanel
     {
         Spacing = 4,
         Children =
         {
             new TextBlock { Text = word, FontWeight = FontWeights.SemiBold },
-            new TextBlock { Text = $"Line {args.Position.Line + 1}, Col {args.Position.Col + 1}" }
+            new TextBlock { Text = $"Line {args.Position.Line + 1}, Col {start + 1}" }
         }
     };
 };

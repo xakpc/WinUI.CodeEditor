@@ -190,6 +190,8 @@ public sealed partial class ExtensionsShowcasePage : Page
     private void OnHoverRequested(object? sender, EditorHoverEventArgs e)
     {
         if (!TryGetSymbolAt(e.LineText, e.Position.Col, out string name, out var info)) return;
+        var (start, end) = TextMetrics.GetWordRange(e.LineText, e.Position.Col);
+        e.Range = (new(e.Position.Line, start), new(e.Position.Line, end));
 
         var panel = new StackPanel { Spacing = 4, MaxWidth = 380 };
         panel.Children.Add(new TextBlock

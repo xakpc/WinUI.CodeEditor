@@ -98,8 +98,10 @@ public sealed partial class InteractionsPage : Page
     private void OnHoverRequested(object? sender, EditorHoverEventArgs args)
     {
         if (!HoverEnabledToggle.IsOn) return;
-        string word = ExtractWord(args.LineText, args.Position.Col);
-        if (word.Length == 0) return;
+        var (start, end) = FindWord(args.LineText, args.Position.Col);
+        if (start == end) return;
+        string word = args.LineText[start..end];
+        args.Range = (new(args.Position.Line, start), new(args.Position.Line, end));
 
         HoverOutput.Text = $"HoverRequested: \"{word}\" at line {args.Position.Line + 1}, col {args.Position.Col + 1}";
         args.Content = new StackPanel
@@ -110,7 +112,7 @@ public sealed partial class InteractionsPage : Page
                 new TextBlock { Text = word, FontWeight = FontWeights.SemiBold },
                 new TextBlock
                 {
-                    Text = $"Line {args.Position.Line + 1}, Col {args.Position.Col + 1}",
+                    Text = $"Line {args.Position.Line + 1}, Col {start + 1}",
                     Opacity = 0.75
                 }
             }
@@ -261,15 +263,21 @@ public sealed partial class InteractionsPage : Page
 
     private static string ExtractWord(string line, int col)
     {
-        if (string.IsNullOrEmpty(line)) return string.Empty;
+        var (start, end) = FindWord(line, col);
+        return line[start..end];
+    }
+
+    private static (int Start, int End) FindWord(string line, int col)
+    {
+        if (line.Length == 0) return (0, 0);
         int idx = Math.Clamp(col, 0, line.Length - 1);
         if (!IsWordChar(line[idx]) && idx > 0 && IsWordChar(line[idx - 1])) idx--;
-        if (!IsWordChar(line[idx])) return string.Empty;
+        if (!IsWordChar(line[idx])) return (0, 0);
         int start = idx;
         while (start > 0 && IsWordChar(line[start - 1])) start--;
         int end = idx + 1;
         while (end < line.Length && IsWordChar(line[end])) end++;
-        return line[start..end];
+        return (start, end);
     }
 
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
