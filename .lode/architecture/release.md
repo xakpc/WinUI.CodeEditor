@@ -23,6 +23,7 @@ flowchart LR
 - A version with a hyphen becomes a GitHub prerelease.
 - NuGet uses Trusted Publishing. The policy on nuget.org must name the repository, the workflow file `release.yml` and the environment `nuget`. The repository variable `NUGET_USER` contains the nuget.org profile name. Do not store an API key.
 - `global.json` selects a stable .NET 11 SDK. The tests also need the .NET 10 runtime.
+- `README.md` is the GitHub page. `src/Xakpc.WinUI.CodeEditor/PACKAGE.md` is the NuGet page. NuGet does not show HTML, thus keep `PACKAGE.md` in plain Markdown with absolute links.
 - The code uses the MIT license. The Hack font license is in the package.
 - Release builds embed the PDB. Do not make a separate symbol package.
 

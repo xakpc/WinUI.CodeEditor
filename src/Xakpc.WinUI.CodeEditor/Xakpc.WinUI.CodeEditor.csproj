@@ -17,18 +17,18 @@
     <Authors>Xakpc</Authors>
     <Copyright>Copyright (c) 2026 Pavel Osadchuk</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/xakpc/Xakpc.WinUI.CodeEditor</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/xakpc/Xakpc.WinUI.CodeEditor</RepositoryUrl>
-    <PackageReleaseNotes>https://github.com/xakpc/Xakpc.WinUI.CodeEditor/releases</PackageReleaseNotes>
+    <PackageProjectUrl>https://github.com/xakpc/WinUI.CodeEditor</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/xakpc/WinUI.CodeEditor</RepositoryUrl>
+    <PackageReleaseNotes>https://github.com/xakpc/WinUI.CodeEditor/releases</PackageReleaseNotes>
     <PackageTags>winui;winui3;windows-app-sdk;code-editor;syntax-highlighting;win2d;native-aot</PackageTags>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
     <Description>Virtualized WinUI 3 code editor with undo, line numbers and pluggable syntax highlighting.</Description>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Update="PACKAGE.md" Pack="true" PackagePath="\" />
     <None Update="buildTransitive\Xakpc.WinUI.CodeEditor.targets" Pack="true" PackagePath="buildTransitive\Xakpc.WinUI.CodeEditor.targets" />
     <!-- Hack code font (MIT / Bitstream Vera, see Assets\Fonts\Hack-LICENSE.md) -->
     <Content Include="Assets\Fonts\Hack-*.ttf" Pack="false" />
