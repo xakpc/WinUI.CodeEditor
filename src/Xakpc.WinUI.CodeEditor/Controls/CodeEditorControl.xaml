@@ -34,10 +34,10 @@
                         BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
                 <Border x:Name="AccentProbe"
                         Background="{ThemeResource AccentFillColorSelectedTextBackgroundBrush}" />
-                <TextBlock x:Name="PrimaryProbe" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                <TextBlock x:Name="SecondaryProbe" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock x:Name="TertiaryProbe" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                <TextBlock x:Name="DisabledProbe" Foreground="{ThemeResource TextFillColorDisabledBrush}" />
+                <TextBlock x:Name="PrimaryProbe" AutomationProperties.AccessibilityView="Raw" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                <TextBlock x:Name="SecondaryProbe" AutomationProperties.AccessibilityView="Raw" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="TertiaryProbe" AutomationProperties.AccessibilityView="Raw" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                <TextBlock x:Name="DisabledProbe" AutomationProperties.AccessibilityView="Raw" Foreground="{ThemeResource TextFillColorDisabledBrush}" />
             </Grid>
             <local:CursorGrid x:Name="Viewport">
                 <local:CursorCanvas x:Name="Overlay" Background="Transparent">

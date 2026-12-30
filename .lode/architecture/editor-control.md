@@ -107,7 +107,7 @@ editor.Undo();
 | CodeEditorControl.Input.cs | Keys, text, pointer, hit-test, hover, line-cursor navigation, and drag timer |
 | CodeEditorControl.Commands.cs | History, public clipboard commands (`Cut`, `Copy`, `Paste`, `BeforePaste`), indentation, and deletion |
 | CodeEditorControl.ContextMenu.cs | Extensible right-click and keyboard (`Shift+F10`) `MenuFlyout` with ordered groups and gutter routing |
-| CodeEditorAutomationPeer.cs | Focusable `Edit` UI Automation peer |
+| CodeEditorAutomationPeer.cs, EditorTextRange.cs, CodeEditorControl.Automation.cs | Screen reader text, see [accessibility](accessibility.md) |
 | EditorMetrics.cs | Draw and edit durations for the Playground |
 
 ## Extension Seams

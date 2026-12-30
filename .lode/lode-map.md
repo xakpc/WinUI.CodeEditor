@@ -14,6 +14,8 @@ Hierarchical index of all memory files in `.lode/`. Read this file before you se
 - [architecture/summary.md](architecture/summary.md) - Subsystem boundaries, repository layout, core invariants, and platform mappings.
 - [architecture/rendering-prior-art.md](architecture/rendering-prior-art.md) - Rendering, virtualization, and stability lessons from Karve, Verdict, and `CodeEditorControl-WinUI`.
 - [architecture/text-and-undo.md](architecture/text-and-undo.md) - Pure-C# document model (`EditorDocument`, `TextPosition`) and arena-backed undo journal (`EditHistory`).
+- [architecture/accessibility.md](architecture/accessibility.md) - UI Automation peer, text ranges, events, contracts and limits.
+- [architecture/text-navigation.md](architecture/text-navigation.md) - `TextNavigator` units, range movement, search and limits for UI Automation.
 - [architecture/syntax-plugins.md](architecture/syntax-plugins.md) - Built-in syntax for 15 languages and plain text, theme brushes, and the `ISyntaxHighlighter` contract.
 
 - [architecture/editor-control.md](architecture/editor-control.md) - Input, render cache, text sync, and resource lifetime.
@@ -32,6 +34,7 @@ Hierarchical index of all memory files in `.lode/`. Read this file before you se
 - [plans/stage-2-editor-control-mvp.md](plans/stage-2-editor-control-mvp.md) - Stage 2: `CodeEditorControl` partial layout, public API, mutation funnel, XAML caret, and full keyboard/pointer/clipboard ergonomics.
 - [plans/stage-3-playground-and-verification.md](plans/stage-3-playground-and-verification.md) - Stage 3: 5 interactive Playground demo pages, Release Native AOT verification matrix, and NuGet readiness.
 - [plans/stage-4-post-v1-extensions.md](plans/stage-4-post-v1-extensions.md) - Stage 4: Post-v1 extensions (range decorations, optional word wrap, inline IME/UIA, external TextMate/Tree-sitter plugins).
+- [plans/accessibility-and-ime.md](plans/accessibility-and-ime.md) - Screen reader text and Windows 11 inline IME: hard rules, design and next steps.
 - [plans/monaco-extension-platform.md](plans/monaco-extension-platform.md) - Unified Monaco-style extension seams (rich syntax, decorations, gutter lanes, view zones, word wrap, and input hooks) for Karve and Verdict.
 
 ## Index Use

@@ -40,8 +40,8 @@ public readonly record struct TextDecoration(
 
 ## 3. Inline IME Composition and UIA Accessibility
 
-- **Inline IME (`CoreTextEditContext` / TSF)**: Render CJK and dead-key composition strings inline at the caret with composition underlines, and commit to `EditorDocument` and `EditHistory` only when composition completes.
-- **UI Automation (`CodeEditorAutomationPeer`)**: Implement `ITextProvider` and `ITextRangeProvider` so Narrator and screen readers inspect lines, selections, and caret movement natively.
+See the [screen reader and IME plan](accessibility-and-ime.md) for the rules, design and current status.
+
 
 ## 4. External Syntax Plugin Packages (Separate NuGet Packages)
 

@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Windows.UI.ViewManagement;
 using Xakpc.WinUI.CodeEditor.Core;
@@ -92,9 +91,6 @@ public sealed partial class CodeEditorControl : UserControl
         ConnectInput();
         ConnectContextMenu();
     }
-
-    /// <inheritdoc/>
-    protected override AutomationPeer OnCreateAutomationPeer() => new CodeEditorAutomationPeer(this);
 
     private DispatcherQueueTimer CreateTimer(int ms, bool repeat)
     {
@@ -200,6 +196,7 @@ public sealed partial class CodeEditorControl : UserControl
         try { Vertical.Value = Horizontal.Value = 0; }
         finally { _suppressScrollEvent = false; }
         UpdateBounds();
+        NotifyAutomation(textChanged: true);
         NotifySelection();
         DocumentChanged?.Invoke(this, new DocumentChangedEventArgs(0, Math.Max(0, oldCount - 1), LineCount - oldCount, isWholeDocumentLoad: true));
         TextChanged?.Invoke(this, EventArgs.Empty);
@@ -376,6 +373,7 @@ public sealed partial class CodeEditorControl : UserControl
         // Custom gutters may bind widgets to the edited text even at the same width.
         if (WordWrap || _customGutterLanes is not null) _boundsValid = false;
         UpdateBounds(repaint: false);
+        NotifyAutomation(textChanged: true);
         NotifySelection();
         if (!suppressHostSync)
         {
@@ -402,6 +400,7 @@ public sealed partial class CodeEditorControl : UserControl
         if (reveal) EnsureCaretVisible(repaint: false);
         Repaint();
         ResetBlink(positionCaret: false);
+        NotifyAutomation(textChanged: false);
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         if (SelectionMode == EditorSelectionMode.LineCursor &&
             (prevActive != active || !ReferenceEquals(prevZone, _lastActiveZone)))

@@ -1,5 +1,8 @@
 #if EDITOR_PERF
 using System.Diagnostics;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Automation.Text;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
 using Windows.System;
@@ -23,6 +26,9 @@ public sealed partial class MainPage
         log("Verified scroll position, zone order, zone cursor, key preview and copy options");
         await CheckHoverAndGutter(editor);
         log("Verified hover range, gutter widget focus policy and line number width");
+
+        await CheckAutomation(editor);
+        log("Verified UI Automation text, caret, selection, wrapped rows and read-only state");
 
         var metrics = editor.Metrics;
         var alternate = fixture.Replace("Value", "Field");
@@ -217,6 +223,13 @@ public sealed partial class MainPage
         editor.ActiveViewZone = first;
         await Settle("activate offscreen zone");
         Require(editor.VerticalOffset < 200 && editor.GetViewZoneElement(first) is not null, "Active zone must be revealed");
+        var card = (Border)editor.GetViewZoneElement(first)!;
+        Require(editor.GetZoneAnnouncement(first) == "", "Empty zone text");
+        card.Child = new StackPanel { Children = { new TextBlock { Text = "Ann" }, new TextBlock { Text = "Please rename" } } };
+        editor.UpdateLayout();
+        Require(editor.GetZoneAnnouncement(first) == "Ann, Please rename", "Zone text for a screen reader");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, "Comment from Ann");
+        Require(editor.GetZoneAnnouncement(first) == "Comment from Ann", "Zone name for a screen reader");
         editor.LineCursorChanged -= Record;
 
         // A host can replace a command or keep a key for the page.
@@ -322,6 +335,60 @@ public sealed partial class MainPage
         }
         Require(TextLeft(9) == TextLeft(10) && TextLeft(100) > TextLeft(99), "Line number lane needs two digits");
         editor.SetGutterLanes(null);
+    }
+
+    private static async Task CheckAutomation(CodeEditorControl editor)
+    {
+        editor.LoadText("int x = 1;\r\nnext\r\n" + string.Join("\r\n", Enumerable.Repeat("row", 500)));
+        editor.UpdateLayout();
+        await Task.Delay(50);
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(editor);
+        Require(peer.GetPattern(PatternInterface.Text2) is ITextProvider2, "Text pattern is missing");
+        var text = (ITextProvider2)peer.GetPattern(PatternInterface.Text2);
+        var value = (IValueProvider)peer.GetPattern(PatternInterface.Value);
+
+        editor.CaretPosition = new(0, 4);
+        var range = text.GetCaretRange(out _);
+        range.ExpandToEnclosingUnit(TextUnit.Word);
+        Require(range.GetText(-1) == "x ", "Wrong word at the caret");
+        range.GetBoundingRectangles(out var word);
+        Require(word.Length == 4 && word[2] > 0 && word[3] > 0, "The word has no rectangle");
+        Require(range.Move(TextUnit.Line, 1) == 1 && range.GetText(-1) == "next\n", "Line movement failed");
+        range.Select();
+        Require(editor.SelectionStart == new TextPosition(1, 0) && editor.SelectionEnd == new TextPosition(2, 0),
+            "The range did not select");
+        Require(text.GetSelection()[0].Compare(range), "Selection differs from the range");
+        Require(text.DocumentRange.FindText("X =", false, true)?.GetText(-1) == "x =", "Search failed");
+
+        text.DocumentRange.GetBoundingRectangles(out var rows);
+        Require(rows.Length > 4 && rows.Length / 4 < 200, "Rectangles must stop at the viewport");
+        int allRows = text.GetVisibleRanges()[0].GetText(-1).Split((char)10).Length;
+        Require(Math.Abs(allRows - rows.Length / 4) <= 1, "Visible text and rectangles disagree");
+
+        // A range from before an edit must stay safe.
+        var old = text.DocumentRange;
+        editor.LoadText("");
+        Require(old.GetText(-1) == "" && old.Move(TextUnit.Character, 5) == 0, "Old range failed");
+        old.GetBoundingRectangles(out var none);
+        Require(none.Length == 0, "Empty text has rectangles");
+
+        value.SetValue("a\nb");
+        Require(editor.GetText() == "a\nb" && value.Value == "a\nb" && editor.CanUndo, "SetValue failed");
+        editor.IsReadOnly = true;
+        value.SetValue("lost");
+        Require(value.IsReadOnly && editor.GetText() == "a\nb", "SetValue ignored read-only mode");
+        editor.IsReadOnly = false;
+
+        editor.LoadText(string.Join((char)32, Enumerable.Repeat("word", 200)));
+        editor.WordWrap = true;
+        editor.UpdateLayout();
+        await Task.Delay(50);
+        range = text.DocumentRange;
+        range.ExpandToEnclosingUnit(TextUnit.Line);
+        Require(range.GetText(-1).Length < 999, "A wrapped row must be one line");
+        range.GetBoundingRectangles(out var wrapped);
+        Require(wrapped.Length == 4, "A wrapped row needs one rectangle");
+        editor.WordWrap = false;
     }
 
     private static async Task CheckDecorations(CodeEditorControl editor, Action<string> log)
