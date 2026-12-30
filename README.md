@@ -1,247 +1,421 @@
-<a id="readme-top"></a>
-
-[![NuGet][nuget-shield]][nuget-url]
-[![CI][ci-shield]][ci-url]
-[![Stargazers][stars-shield]][stars-url]
-[![Issues][issues-shield]][issues-url]
-[![MIT License][license-shield]][license-url]
-
-<br />
 <div align="center">
-  <h1 align="center">WinUI.CodeEditor</h1>
+  <h1>WinUI.CodeEditor</h1>
 
-  <p align="center">
-    A fast, native code editor control for WinUI 3. No WebView2.
-    <br />
-    <a href="#usage"><strong>Read the usage guide »</strong></a>
-    <br />
-    <br />
-    <a href="#explore-the-playground">Explore the Playground</a>
+  <p>
+    <a href="https://www.nuget.org/packages/Xakpc.WinUI.CodeEditor"><img src="https://img.shields.io/nuget/vpre/Xakpc.WinUI.CodeEditor" alt="NuGet" /></a>
+    <a href="https://github.com/xakpc/WinUI.CodeEditor/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/xakpc/WinUI.CodeEditor/ci.yml?branch=master&label=CI" alt="CI" /></a>
+    <a href="https://github.com/xakpc/WinUI.CodeEditor/stargazers"><img src="https://img.shields.io/github/stars/xakpc/WinUI.CodeEditor" alt="Stars" /></a>
+    <a href="https://github.com/xakpc/WinUI.CodeEditor/issues"><img src="https://img.shields.io/github/issues/xakpc/WinUI.CodeEditor" alt="Issues" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/xakpc/WinUI.CodeEditor" alt="MIT License" /></a>
+  </p>
+
+  <p>
+    <strong>A native code editor control for WinUI 3, rendered directly on Win2D.</strong><br />
+    No WebView2, no browser process overhead, and Native AOT ready.
+  </p>
+
+  <p>
+    <a href="#quick-start">Quick start</a>
     &middot;
-    <a href="https://github.com/xakpc/WinUI.CodeEditor/issues/new">Report a bug</a>
+    <a href="#usage">Usage</a>
     &middot;
-    <a href="https://github.com/xakpc/WinUI.CodeEditor/issues/new">Request a feature</a>
+    <a href="#playground">Playground</a>
+    &middot;
+    <a href="#build-and-test">Build &amp; test</a>
+    &middot;
+    <a href="https://github.com/xakpc/WinUI.CodeEditor/issues">Issues</a>
   </p>
 </div>
 
-<details>
-  <summary>Table of contents</summary>
-  <ol>
-    <li>
-      <a href="#about-the-project">About the project</a>
-      <ul>
-        <li><a href="#features">Features</a></li>
-        <li><a href="#built-with">Built with</a></li>
-      </ul>
-    </li>
-    <li>
-      <a href="#getting-started">Getting started</a>
-      <ul>
-        <li><a href="#prerequisites">Prerequisites</a></li>
-        <li><a href="#installation">Installation</a></li>
-      </ul>
-    </li>
-    <li>
-      <a href="#usage">Usage</a>
-      <ul>
-        <li><a href="#build-a-custom-host">Build a custom host</a></li>
-        <li><a href="#explore-the-playground">Explore the Playground</a></li>
-      </ul>
-    </li>
-    <li><a href="#build-and-test">Build and test</a></li>
-    <li><a href="#roadmap">Roadmap</a></li>
-    <li><a href="#contributing">Contributing</a></li>
-    <li><a href="#license">License</a></li>
-    <li><a href="#contact">Contact</a></li>
-    <li><a href="#acknowledgments">Acknowledgments</a></li>
-  </ol>
-</details>
+`Xakpc.WinUI.CodeEditor` renders text on a single virtualized Win2D surface, creating layouts only for the lines near the viewport. Drop it into a page when you need a lightweight syntax-highlighted editor, or combine its decorations, gutter lanes, and inline XAML view zones to build a diff viewer, an HTTP runner, or a small IDE.
 
-## About the project
+<p align="center">
+  <img src="docs/images/code-review.png" alt="Code review diff with dual line numbers, tinted lines, and inline XAML comment cards" width="760" />
+</p>
 
-![A code review diff with two line number columns, tinted lines, and comment cards between the lines][review-screenshot]
+| Code editing | Custom tooling |
+| --- | --- |
+| ![Workbench editing a Markdown file](docs/images/workbench.png) | ![HTTP runner with Run buttons in the gutter](docs/images/http-runner.png) |
 
-`Xakpc.WinUI.CodeEditor` draws text with Win2D and creates layouts only for the lines near the viewport. It works as a plain text editor, and it has the extension points to build a diff viewer, an HTTP client, or a small IDE on top.
+## Features
 
-| Edit code | Build your own tool |
-|---|---|
-| ![The Workbench page with a Markdown document][workbench-screenshot] | ![An HTTP request file with Run buttons in the gutter][http-screenshot] |
+- **Native Win2D viewport** — per-row glyph caching, horizontal windowing for very long lines, optional word wrap, arena-backed undo/redo, and Native AOT support
+- **15 built-in languages + plain text** — C#, JavaScript, Java, C++, Go, Rust, Python, XML, JSON, YAML, SQL, PowerShell, Shell, Markdown, and Blood, plus `ISyntaxHighlighter` and `ISyntaxStylePalette` for custom grammars
+- **Render-time decorations** — full-line tints, gutter tints, left accent bars, highlights, underlines, wavy squiggles, and foreground overrides without mutating text or undo history
+- **Composable gutter lanes** — custom or dual line numbers (`ILineNumberProvider`), clickable GPU glyph markers, and pooled or hover-only XAML widgets
+- **Inline XAML view zones** — place any WinUI element above or below any line (file headers, hunk bars, review threads, live composers) with scroll anchoring and `KeepAlive` state retention
+- **Review and IDE hooks** — `LineCursor` mode for read-only review views, `HoverRequested`, `PointerPositionMoved`, `PreviewPositionPressed`, `PreviewEditorKeyDown`, `BeforePaste`, `ContextMenuOpening`, and single-undo edit transactions
+- **Fluent theming** — follows Light, Dark, and High Contrast system themes out of the box, with the [Hack](src/Xakpc.WinUI.CodeEditor/Assets/Fonts/Hack-LICENSE.md) monospace font bundled
 
-### Features
+## Quick start
 
-- Virtualized rendering, word wrap, undo and redo, and Native AOT support
-- Highlighting for 15 languages, plus `ISyntaxHighlighter` for your own
-- Line and range decorations, including highlights, underlines, and squiggles
-- Gutter lanes for line numbers, markers, and XAML widgets
-- View zones that place any XAML element between lines
-- A line cursor for review views that also stops on view zones
-- Events for keys, hover, pointer, paste, and the context menu
-- Light, dark, and high contrast themes, with the Hack font included
+**Requirements:** .NET 10+, Windows SDK `10.0.19041.0`+, Windows App SDK 2.7.2+, and an `x64`, `x86`, or `ARM64` build.
 
-### Built with
+Install the package:
 
-- [.NET 10](https://dotnet.microsoft.com)
-- [Windows App SDK and WinUI 3](https://learn.microsoft.com/windows/apps/winui/winui3/)
-- [Win2D](https://github.com/microsoft/Win2D)
+```powershell
+dotnet add package Xakpc.WinUI.CodeEditor --prerelease
+```
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+Add the control to a XAML page:
 
-## Getting started
+```xml
+<Page
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls">
 
-### Prerequisites
+    <code:CodeEditorControl
+        x:Name="Editor"
+        FontSize="14"
+        TabSize="4"
+        WordWrap="False" />
+</Page>
+```
 
-- A WinUI 3 app that targets .NET 10 or later
-- Windows SDK target `10.0.19041.0` or later
-- Windows App SDK 2.7.2 or later
-- An x64, x86, or ARM64 build
+Load text and detect the language from a file path:
 
-### Installation
+```csharp
+using Xakpc.WinUI.CodeEditor.Syntax;
 
-1. Add the package to your app.
-
-   ```powershell
-   dotnet add package Xakpc.WinUI.CodeEditor --prerelease
-   ```
-
-2. Add the control to your page.
-
-   ```xml
-   <Page
-       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-       xmlns:code="using:Xakpc.WinUI.CodeEditor.Controls">
-       <code:CodeEditorControl x:Name="Editor" FontSize="14" TabSize="4" />
-   </Page>
-   ```
-
-3. Load some text.
-
-   ```csharp
-   using Xakpc.WinUI.CodeEditor.Syntax;
-
-   Editor.LoadText("int value = 3;", SyntaxLanguage.CSharp);
-   ```
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+string source = await File.ReadAllTextAsync(path);
+Editor.LoadText(source, SyntaxLexer.Detect(path));
+```
 
 ## Usage
 
-New editors use `SyntaxLanguage.Markdown`. The editor colors headings, lists, quotes, emphasis, links, and code. It keeps the Markdown source editable. To disable highlighting, set `Editor.Language = SyntaxLanguage.Plain`.
+### Files, languages, and text sync
 
-For a string, pass the language directly. You can also set `Language="Blood"` in XAML or assign `Editor.Language = SyntaxLanguage.Blood` to change highlighting without reloading the document.
+`LoadText` detects LF or CRLF line endings automatically and resets undo history. Calling `LoadText(source)` with one argument keeps the current language.
 
 ```csharp
-Editor.LoadText("fn count() -> u64 { 13 }", SyntaxLanguage.Blood);
+// Auto-detect from path or filename (e.g. .cs, .rs, .md, Dockerfile, Makefile)
+Editor.LoadText(source, SyntaxLexer.Detect(path));
+
+// Or switch highlighting live without reloading text or clearing undo history
+Editor.Language = SyntaxLanguage.CSharp;
+
+// New controls default to SyntaxLanguage.Markdown; use Plain to disable highlighting
+Editor.Language = SyntaxLanguage.Plain;
 ```
 
-For a file, use `Editor.LoadText(source, SyntaxLexer.Detect(path))`. The detector recognizes `.blood` as [Blood](https://github.com/anomalyco/blood) and `.md`, `.markdown`, `.mdown`, and `.mkd` as Markdown. Unknown extensions use plain text. Calling `LoadText(source)` keeps the current language.
-
-Use `GetText()` to read current text. The bindable `Text` property updates 150 ms after the last edit. `LoadText` detects LF or CRLF and resets history. Selection coordinates use zero-based lines and UTF-16 offsets. Set `Highlighter` to an `ISyntaxHighlighter` to override the built-in grammar.
-
-Use `BeginEditTransaction()` and `CommitEditTransaction()` to group multiple replacements into one undo step. Edits remain visible during a transaction. Undo and redo resume on commit, which also updates `Text` and reports the affected lines through `DocumentChanged`. When streaming edits, set `IsInputLocked` to prevent user input from joining the same undo step.
-
-### Build a custom host
-
-Read `VerticalOffset` before you reload a document and pass it to `ScrollToVerticalOffset` after you add the view zones again. `RevealLine` and `RevealViewZone` scroll only when needed. `GetOffset` and `GetPosition` convert between positions and flat offsets, where each line separator counts as one character.
-
-Handle `PreviewEditorKeyDown` to replace an editor key. Set `Handled` when your code processed the key, or `PassThrough` to leave it for the page.
+Read the live buffer immediately with `GetText()`. The bindable `Text` dependency property updates 150 ms after the last keystroke so typing does not re-serialize the whole document on every character.
 
 ```csharp
-Editor.PreviewEditorKeyDown += (_, e) =>
+string current = Editor.GetText();
+```
+
+### Line and range decorations
+
+Decorations draw at render time and never alter document text or undo history. Use `SetLineDecoration` for diff rows, active execution lines, or gutter markers, and `SetRangeDecorations` for search matches, links, and diagnostic squiggles.
+
+```csharp
+using Microsoft.UI;
+using Windows.UI;
+using Xakpc.WinUI.CodeEditor.Core;
+using Xakpc.WinUI.CodeEditor.Extensions;
+
+// Diff-style line tints and left accent stripes
+Editor.ClearLineDecorations();
+Editor.SetLineDecoration(2, new LineDecoration(
+    Background: Color.FromArgb(40, 248, 81, 73),
+    GutterBackground: Color.FromArgb(64, 248, 81, 73),
+    AccentBar: Color.FromArgb(255, 248, 81, 73),
+    AccentBarWidth: 3));
+Editor.SetLineDecoration(3, new LineDecoration(
+    Background: Color.FromArgb(40, 63, 185, 80),
+    GutterBackground: Color.FromArgb(64, 63, 185, 80),
+    AccentBar: Color.FromArgb(255, 63, 185, 80),
+    AccentBarWidth: 3));
+
+// Search highlights and diagnostic squiggles
+Editor.SetRangeDecorations(new[]
 {
-    if (e.Key != VirtualKey.PageDown) return;
-    Editor.ScrollToVerticalOffset(Editor.VerticalOffset + Editor.ViewportHeight * 0.9);
-    e.Handled = true;
+    new RangeDecoration(
+        Start: new TextPosition(line: 5, col: 4),
+        End: new TextPosition(line: 5, col: 14),
+        Kind: DecorationKind.Highlight,
+        Color: Color.FromArgb(90, 255, 212, 59)),
+    new RangeDecoration(
+        Start: new TextPosition(line: 8, col: 12),
+        End: new TextPosition(line: 8, col: 28),
+        Kind: DecorationKind.Squiggle,
+        Color: Colors.OrangeRed)
+});
+```
+
+### Composable gutter lanes
+
+Replace the default line-number gutter with any combination of `LineNumberGutterLane` (single or multi-column via `ILineNumberProvider`), `MarkerGutterLane` (GPU glyph markers with click events), and `WidgetGutterLane` (pooled or hover-only WinUI controls).
+
+```csharp
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Xakpc.WinUI.CodeEditor.Extensions;
+
+var breakpoints = new HashSet<int> { 1, 4 };
+
+var markerLane = new MarkerGutterLane(width: 18)
+{
+    HideOnHoveredLine = true,
+    MarkerProvider = line => breakpoints.Contains(line)
+        ? new GutterMarker("●", Colors.OrangeRed, FontSize: 11)
+        : null
+};
+markerLane.MarkerClicked += (_, e) => ToggleBreakpoint(e.LineIndex);
+
+// Hover-only "+" button that overlays the marker lane without reserving extra width
+var hoverActionLane = new WidgetGutterLane(width: 18)
+{
+    OverlaysPreviousLane = true,
+    ShowOnlyOnHover = true,
+    WidgetHeight = 18,
+    CreateWidget = () => new Button { Content = "+", Width = 18, Height = 18, Padding = new Thickness(0) },
+    BindWidget = (line, element) => ((Button)element).Tag = line
+};
+
+Editor.SetGutterLanes(new GutterLane[]
+{
+    new LineNumberGutterLane(), // set Provider = new MyDiffNumberProvider() for dual columns
+    markerLane,
+    hoverActionLane
+});
+```
+
+For persistent per-line controls (such as `Run` buttons next to requests in an `.http` file), leave `ShowOnlyOnHover = false` and set `HasWidget = line => IsRunnable(line)` so the lane pools only the visible buttons.
+
+### Inline XAML view zones
+
+Insert any WinUI element above or below a line without modifying the document. Set `KeepAlive = true` when a zone holds interactive input like a `TextBox` so its state and focus survive scrolling offscreen.
+
+```csharp
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Xakpc.WinUI.CodeEditor.Core;
+using Xakpc.WinUI.CodeEditor.Extensions;
+
+var zone = new ViewZone(
+    anchor: ViewZoneAnchor.AfterLine,
+    lineIndex: 12,
+    estimatedHeight: 112,
+    createElement: _ => CreateCommentComposer())
+{
+    AlignToCode = true,   // false spans across the gutter as well (good for file headers)
+    KeepAlive = true,     // keeps XAML state while scrolled out of view
+    Order = 0,            // orders multiple zones anchored to the same line
+    IsCursorStop = true   // lets Up/Down stop on this zone in LineCursor mode
+};
+
+Editor.AddViewZone(zone);
+Editor.RevealViewZone(zone);
+
+// Later:
+// Editor.RemoveViewZone(zone.Id);
+```
+
+### Custom syntax highlighters and palettes
+
+Implement `ISyntaxHighlighter` to tokenize a custom language line-by-line with zero allocations per frame. Implement `ISyntaxStylePalette` alongside it if you need custom theme-aware colors beyond the 12 built-in `TokenClass` roles.
+
+```csharp
+using Xakpc.WinUI.CodeEditor.Syntax;
+
+public sealed class NotesHighlighter : ISyntaxHighlighter, ISyntaxStylePalette
+{
+    public int TokenizeLine(int lineIndex, ReadOnlySpan<char> line, int stateIn, List<SyntaxToken> tokens)
+    {
+        if (line.StartsWith("#"))
+            tokens.Add(new SyntaxToken(0, line.Length, TokenClass.Keyword, TokenStyle.Bold, PaletteSlot: 1));
+        else if (line.StartsWith("//"))
+            tokens.Add(new SyntaxToken(0, line.Length, TokenClass.Comment, TokenStyle.Italic));
+
+        return 0; // returned int carries cross-line state (e.g. block comments) to the next line
+    }
+
+    public bool TryGetColor(byte paletteSlot, bool isDark, bool isHighContrast, out uint argb)
+    {
+        argb = paletteSlot switch
+        {
+            1 => isDark ? 0xFF38BDF8u : 0xFF0369A1u,
+            _ => 0u
+        };
+        return argb != 0u;
+    }
+}
+
+Editor.Highlighter = new NotesHighlighter();
+```
+
+### Hover cards, links, paste, and context menus
+
+The editor exposes document-coordinate hooks so host tooling does not need to reverse-engineer pointer positions or rebuild built-in menus.
+
+```csharp
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml.Controls;
+using Windows.System;
+using Xakpc.WinUI.CodeEditor.Extensions;
+
+// 1. Clamped hover card over symbols or variables
+Editor.HoverDelayMs = 300;
+Editor.HoverRequested += (_, e) =>
+{
+    if (TryResolveSymbol(e.LineText, e.Position.Col, out string summary))
+        e.Content = new TextBlock { Text = summary };
+};
+
+// 2. Ctrl+Click navigation on URLs or identifiers
+Editor.PointerPositionMoved += (_, e) =>
+{
+    if (e.Modifiers.HasFlag(VirtualKeyModifiers.Control) && IsLinkAt(Editor.GetLine(e.Position.Line), e.Position.Col))
+        e.CursorShape = InputSystemCursorShape.Hand;
+};
+Editor.PreviewPositionPressed += (_, e) =>
+{
+    if (e.Modifiers.HasFlag(VirtualKeyModifiers.Control) && TryOpenLink(Editor.GetLine(e.Position.Line), e.Position.Col))
+        e.Handled = true;
+};
+
+// 3. Transform or cancel clipboard text before paste (e.g. trim whitespace or convert cURL to .http)
+Editor.BeforePaste += (_, e) =>
+{
+    e.Text = string.Join('\n', e.Text.Replace("\r\n", "\n").Split('\n').Select(line => line.TrimEnd()));
+};
+
+// 4. Extend the built-in context menu with ordered groups and gutter routing
+Editor.ContextMenuOpening += (_, e) =>
+{
+    if (e.IsInGutter)
+    {
+        var item = new MenuFlyoutItem { Text = $"Toggle breakpoint (line {e.Position.Line + 1})" };
+        item.Click += (_, _) => ToggleBreakpoint(e.Position.Line);
+        e.AddItem(EditorContextMenuGroups.Primary, item);
+        return;
+    }
+
+    var inspect = new MenuFlyoutItem { Text = "Inspect symbol", Icon = new SymbolIcon(Symbol.Find) };
+    inspect.Click += (_, _) => InspectAt(e.Position);
+    e.AddItem(EditorContextMenuGroups.Navigation, inspect);
 };
 ```
 
-For review views, set `SelectionMode` to `LineCursor`. The arrow keys also stop on each `ViewZone` with `IsCursorStop`, and `ActiveViewZone` reads or moves the cursor. Use `ViewZone.Order` to arrange zones on the same line.
+### Atomic edits and review navigation
 
-To use your own font, set `FontFamily`. It accepts a list, such as `ms-appx:///Assets/MyFont.ttf#My Font, Cascadia Mono, Consolas`, and the editor uses the first font that is available. Use a fixed-width font.
+Wrap multi-range programmatic edits in an edit transaction so the entire operation collapses into a single undo step and fires one `DocumentChanged` delta. Set `IsInputLocked = true` while streaming automated edits so user typing cannot merge into the same step.
 
-### Explore the Playground
+```csharp
+using Xakpc.WinUI.CodeEditor.Core;
 
-The Playground opens on a gallery of demos and 16 language samples. Workbench starts with a Markdown sample unless you choose another language from the gallery. Press `Ctrl+F` to search by name, file extension, or feature. Use `Alt+Left` to go back. Workbench keeps your edits while you visit other pages. Choosing a different language loads its sample and clears the previous document.
+Editor.BeginEditTransaction();
+try
+{
+    Editor.ReplaceRange(new TextPosition(0, 0), new TextPosition(0, 0), "// Generated\n");
+    int last = Editor.LineCount - 1;
+    int endCol = Editor.GetLine(last).Length;
+    Editor.ReplaceRange(new TextPosition(last, endCol), new TextPosition(last, endCol), "\n// End");
+}
+finally
+{
+    Editor.CommitEditTransaction();
+}
+```
 
-Search for `.blood` to open a star catalog example. Blood uses crimson syntax colors in light and dark themes and system colors in high contrast. The splat effect is exclusive to the Playground.
+For read-only diff and code-review surfaces, switch `SelectionMode` to `LineCursor`. Arrow keys move a full-line highlight and stop on any `ViewZone` with `IsCursorStop = true`, while dragging still selects text for copy.
 
-Feature pages show a short, copyable example under each demo. Recipe and testing pages have a **View source** button for their XAML and C# files. The **GitHub** button on each page opens the same files in this repository. **Settings** changes the app theme for the current session. Workbench also has an independent theme preview.
+```csharp
+using Windows.System;
+using Xakpc.WinUI.CodeEditor.Extensions;
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+Editor.IsReadOnly = true;
+Editor.SelectionMode = EditorSelectionMode.LineCursor;
+
+Editor.LineCursorChanged += (_, e) =>
+    UpdateSelectionStatus(e.CurrentLine, e.CurrentZone);
+
+Editor.PreviewEditorKeyDown += (_, e) =>
+{
+    if (e.Key == VirtualKey.N)
+    {
+        Editor.ActiveViewZone = nextReviewCard; // moves cursor and reveals the card
+        e.Handled = true;
+    }
+    else if (e.Key == VirtualKey.PageDown)
+    {
+        e.PassThrough = true; // let the hosting page handle it instead of the editor
+    }
+};
+
+// Preserve scroll position across a document reload with view zones
+double offset = Editor.VerticalOffset;
+Editor.LoadText(rebuiltDiff);
+AddViewZones();
+Editor.ScrollToVerticalOffset(offset);
+```
+
+### Themes and fonts
+
+The control follows `ActualTheme` (`Dark`, `Light`, and `HighContrast`). Override any named brush from [SyntaxColors.xaml](src/Xakpc.WinUI.CodeEditor/Themes/SyntaxColors.xaml) (`CodeEditorBackgroundBrush`, `CodeEditorGutterBackgroundBrush`, `SyntaxKeywordBrush`, etc.) in control or application resources. If you set a translucent or transparent background, the renderer automatically switches from ClearType to grayscale antialiasing.
+
+To change the font, set `FontFamily` to a monospace font or fallback list:
+
+```xml
+<code:CodeEditorControl FontFamily="ms-appx:///Assets/MyFont.ttf#My Font, Cascadia Mono, Consolas" />
+```
+
+The editor picks the first available font in the list and falls back to the bundled Hack font if none are installed.
+
+## Playground
+
+`src/Xakpc.WinUI.CodeEditor.Playground` is a standalone WinUI 3 gallery app that exercises every control feature and ships with copyable source for each example.
+
+- **Fundamentals** — `Workbench` (all 15 built-in languages + plain text), `Word wrap & selection`, `Syntax & palettes`
+- **Feature examples** — `Decorations`, `Gutter lanes`, `View zones`, `Keys & navigation`, `Hover, pointer & paste`, each with live toggles and inline XAML/C# snippets
+- **Recipes** — `Code review diff` (dual line numbers, diff tints, hover `+` buttons, inline comment threads), `HTTP runner` (custom syntax palette, pooled `Run` buttons, hover secrets, cURL paste conversion), `Extensions & IDE`, `Custom plugin`
+- **Testing** — `Multiple editors`, `Stress bench`, `Edge cases`
+
+Press `Ctrl+F` inside the app to search by feature, language, or file extension, and use **View source** or **GitHub** on any page to inspect the full code.
 
 ## Build and test
 
-Use the .NET 11 SDK to build the solution. The native Playground targets `net11.0-windows10.0.26100.0` and uses Native AOT for Release publishing. The portable tests and benchmarks require the .NET 10 runtime.
+Building the full solution requires the .NET 11 SDK (the Playground targets `net11.0-windows10.0.26100.0` with Release Native AOT). The portable test suite and benchmarks run on the .NET 10 runtime.
 
 ```powershell
+# Build solution
 dotnet build Xakpc.WinUI.CodeEditor.slnx -p:Platform=x64
+
+# Run portable core & lexer tests
 dotnet test tests -c Release
+
+# Run BenchmarkDotNet microbenchmarks (omit --job short for full runs)
 dotnet run -c Release --project benchmarks/Xakpc.WinUI.CodeEditor.Benchmarks -- --filter '*' --job short
+
+# Publish Release Native AOT Playground
 dotnet publish src/Xakpc.WinUI.CodeEditor.Playground -c Release -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false
+
+# Run interactive desktop verification and perf check (PowerShell 7.4+ + VS C++ tools)
 pwsh -File scripts/test-playground.ps1
 pwsh -File scripts/test-playground.ps1 -Package
 ```
 
-BenchmarkDotNet measures the portable core, including syntax, editing, wrap calculations and undo. Use `--filter '*DocumentBenchmarks*'` to focus on large documents. Omit `--job short` for longer measurements.
-
-Run the desktop test in an interactive Windows session with PowerShell 7.4 or later and the Visual Studio C++ tools for Native AOT. The package switch builds a local package and uses it in the same Playground test. Each run writes a report under `.lode/tmp/` and closes the test app. It measures cached scroll, distant jumps, moving highlights, dense wrapped JSON and text synchronization. Draw timings end at the Win2D callback. Check display refresh, touchpad input and text quality in the interactive Playground.
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-## Roadmap
-
-- [ ] First NuGet preview
-- [ ] Stable 1.0.0 release
-- [ ] Playground in the Microsoft Store
-- [ ] Inline IME composition
-- [ ] UI Automation text support for screen readers
-- [ ] Optional TextMate and Tree-sitter highlighters
-
-See the [changelog][changelog-url] for what each version contains and the [open issues][issues-url] for known problems.
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
 ## Contributing
 
-Bug reports and pull requests are welcome. For a larger change, open an issue first so we can agree on the approach.
+Bug reports and pull requests are welcome. For larger changes, open an issue first to align on the design.
 
-1. Fork the repository.
-2. Create a branch: `git checkout -b feature/my-feature`
-3. Make the change and run the [tests](#build-and-test).
-4. Commit with a [Conventional Commits](https://www.conventionalcommits.org) message: `git commit -m "feat(editor): add my feature"`
-5. Push the branch and open a pull request.
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+1. Fork the repository and create a branch (`git checkout -b feature/my-feature`).
+2. Make your changes and run the [tests](#build-and-test).
+3. Commit using [Conventional Commits](https://www.conventionalcommits.org) (e.g. `feat(editor): add ...`).
+4. Open a pull request.
 
 ## License
 
-The code uses the [MIT license][license-url]. The bundled Hack font has [its own license](src/Xakpc.WinUI.CodeEditor/Assets/Fonts/Hack-LICENSE.md), which is also in the package.
+Code is licensed under the [MIT license](LICENSE). The bundled Hack font is distributed under its [own license](src/Xakpc.WinUI.CodeEditor/Assets/Fonts/Hack-LICENSE.md).
 
-## Contact
+## Author
 
-Pavel Osadchuk - [@xakpc](https://github.com/xakpc)
-
-Project link: [https://github.com/xakpc/WinUI.CodeEditor](https://github.com/xakpc/WinUI.CodeEditor)
+Built by Pavel Osadchuk — [xakpc.dev](https://xakpc.dev) &middot; [X / Twitter (@xakpc)](https://x.com/xakpc) &middot; [GitHub (@xakpc)](https://github.com/xakpc)
 
 ## Acknowledgments
 
-- [Hack](https://github.com/source-foundry/Hack), the bundled font
-- [WinUI Gallery](https://github.com/microsoft/WinUI-Gallery), the inspiration for the Playground
-- [Best README Template](https://github.com/othneildrew/Best-README-Template)
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-[nuget-shield]: https://img.shields.io/nuget/vpre/Xakpc.WinUI.CodeEditor?style=for-the-badge
-[nuget-url]: https://www.nuget.org/packages/Xakpc.WinUI.CodeEditor
-[ci-shield]: https://img.shields.io/github/actions/workflow/status/xakpc/WinUI.CodeEditor/ci.yml?branch=master&style=for-the-badge&label=CI
-[ci-url]: https://github.com/xakpc/WinUI.CodeEditor/actions/workflows/ci.yml
-[stars-shield]: https://img.shields.io/github/stars/xakpc/WinUI.CodeEditor?style=for-the-badge
-[stars-url]: https://github.com/xakpc/WinUI.CodeEditor/stargazers
-[issues-shield]: https://img.shields.io/github/issues/xakpc/WinUI.CodeEditor?style=for-the-badge
-[issues-url]: https://github.com/xakpc/WinUI.CodeEditor/issues
-[license-shield]: https://img.shields.io/github/license/xakpc/WinUI.CodeEditor?style=for-the-badge
-[license-url]: LICENSE
-[changelog-url]: CHANGELOG.md
-[review-screenshot]: docs/images/code-review.png
-[workbench-screenshot]: docs/images/workbench.png
-[http-screenshot]: docs/images/http-runner.png
+- [Hack](https://github.com/source-foundry/Hack) — bundled monospace code font
+- [WinUI Gallery](https://github.com/microsoft/WinUI-Gallery) — layout and `ControlExample` inspiration for the Playground
