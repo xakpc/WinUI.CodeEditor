@@ -737,10 +737,17 @@ public sealed partial class CodeEditorControl
         if (_activeZone is { } zone)
         {
             RevealViewZone(zone);
-            if (repaint) Repaint();
-            return;
         }
-        var bounds = GetDocumentPositionRect(_doc.Caret);
+        else
+        {
+            RevealPosition(_doc.Caret);
+        }
+        if (repaint) Repaint();
+    }
+
+    private void RevealPosition(TextPosition position)
+    {
+        var bounds = GetDocumentPositionRect(position);
         static double Reveal(double scroll, double start, double length, double viewport) =>
             Math.Min(start, Math.Max(scroll, start + length - viewport));
         double height = Math.Max(_pitch, Viewport.ActualHeight - (Horizontal.Visibility == Visibility.Visible ? ScrollBarThickness : 0));
@@ -752,7 +759,6 @@ public sealed partial class CodeEditorControl
             double nextH = Reveal(Horizontal.Value, bounds.X, 4, width);
             if (Math.Abs(nextH - Horizontal.Value) > 0.0001) Horizontal.Value = Math.Clamp(nextH, 0, Horizontal.Maximum);
         }
-        if (repaint) Repaint();
     }
 
     private void Repaint()

@@ -104,6 +104,7 @@ editor.Undo();
 | CodeEditorControl.Extensions.cs | Line and range decorations, composable gutter lanes, widget pools, and hover card |
 | CodeEditorControl.ViewZones.cs | Interstitial XAML View Zone virtualization, coalesced height commits, and focus isolation |
 | CodeEditorControl.Navigation.cs | Scroll position, offsets, zone cursor, key preview, and host options |
+| CodeEditorControl.Search.cs | `FindAll`, `Select` and range reveal, see [search](search.md) |
 | CodeEditorControl.Input.cs | Keys, text, pointer, hit-test, hover, line-cursor navigation, and drag timer |
 | CodeEditorControl.Commands.cs | History, public clipboard commands (`Cut`, `Copy`, `Paste`, `BeforePaste`), indentation, and deletion |
 | CodeEditorControl.ContextMenu.cs | Extensible right-click and keyboard (`Shift+F10`) `MenuFlyout` with ordered groups and gutter routing |
@@ -146,4 +147,4 @@ The cache uses the logical line and sub-row as the key. Before drawing, `TrimWra
 
 ## Range Decorations
 
-Highlights and squiggles are overlays. Changes to them require a draw. Only foreground colors and underlines affect the recorded glyphs. `SetRangeDecorations` keeps the style list for each unchanged line. A row checks this list by reference. Removal of the last style on a line also causes a layout miss.
+Highlights and squiggles are overlays. Changes to them require a draw. Only foreground colors and underlines affect the recorded glyphs. Each named layer keeps its own marks, see [search](search.md). `RebuildRangeDecorations` joins the layers and keeps the style list for each unchanged line. A row checks this list by reference. Removal of the last style on a line also causes a layout miss.

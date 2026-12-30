@@ -220,10 +220,10 @@ public sealed partial class CodeEditorControl
     {
         pos = _doc.Clamp(pos);
         pos = new(pos.Line, TextMetrics.SnapToGraphemeStart(_doc.Lines[pos.Line], pos.Col));
-        Select(extend ? _doc.Anchor : pos, pos, vertical);
+        SetSelection(extend ? _doc.Anchor : pos, pos, vertical);
     }
 
-    private void Select(TextPosition anchor, TextPosition caret, bool vertical = false)
+    private void SetSelection(TextPosition anchor, TextPosition caret, bool vertical = false)
     {
         if (!vertical) _desiredVisualCol = null;
         _pendingHighSurrogate = null;
@@ -324,7 +324,7 @@ public sealed partial class CodeEditorControl
         else if (_clicks == 2 && !extend)
         {
             var (start, end) = TextMetrics.GetWordRange(_doc.Lines[pos.Line], pos.Col);
-            Select(new(pos.Line, start), new(pos.Line, end));
+            SetSelection(new(pos.Line, start), new(pos.Line, end));
         }
         else Move(pos, extend);
     }
@@ -342,8 +342,8 @@ public sealed partial class CodeEditorControl
 
     private void SelectLines(int line)
     {
-        if (line < _lineAnchor) Select(AfterLine(_lineAnchor), new(line, 0));
-        else Select(new(_lineAnchor, 0), AfterLine(line));
+        if (line < _lineAnchor) SetSelection(AfterLine(_lineAnchor), new(line, 0));
+        else SetSelection(new(_lineAnchor, 0), AfterLine(line));
     }
 
     private void Drag(object sender, PointerRoutedEventArgs args)

@@ -48,7 +48,7 @@ public sealed partial class CodeEditorControl
 
     internal void SelectFromAutomation(TextPosition start, TextPosition end)
     {
-        if (!IsInputLocked) Select(_doc.Clamp(start), _doc.Clamp(end));
+        if (!IsInputLocked) SetSelection(_doc.Clamp(start), _doc.Clamp(end));
     }
 
     internal void ScrollFromAutomation(TextPosition position, bool alignToTop)

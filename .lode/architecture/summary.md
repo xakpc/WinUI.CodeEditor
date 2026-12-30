@@ -74,7 +74,7 @@ editor.LoadText(initialText);
    - Draw an opaque Fluent system surface by default so DirectWrite ClearType renders cleanly, and switch automatically to Grayscale antialiasing when a host supplies a translucent or transparent surface.
    - Support whole-line Cut and Copy when `Ctrl+X` or `Ctrl+C` runs with an empty selection.
    - Preserve original `\r\n` or `\n` line endings on load and export.
-   - Defer host decoration ranges (search matches and squiggles) to Stage 4.
+   - Supply text search, selection and decoration layers, but leave the find bar to the host. See [search.md](search.md).
 3. **Syntax plugin contract**: Use `ISyntaxHighlighter` with `int lineIndex`, `int` line state, and `TokenClass` spans so theme lookup stays O(1). See [syntax-plugins.md](syntax-plugins.md).
 4. **Two-project layout**: Ship `Xakpc.WinUI.CodeEditor` as the single NuGet control library, and use `Xakpc.WinUI.CodeEditor.Playground` as the real interactive WinUI 3 app for all demos, stress benchmarks, and Release Native AOT verification. Keep `Core/` and `Syntax/` pure C# with no WinUI references.
 

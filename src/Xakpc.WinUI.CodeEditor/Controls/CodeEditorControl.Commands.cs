@@ -36,7 +36,7 @@ public sealed partial class CodeEditorControl
     }
 
     /// <summary>Selects the entire document.</summary>
-    public void SelectAll() => Select(default, _doc.EndPosition());
+    public void SelectAll() => SetSelection(default, _doc.EndPosition());
 
     private TextPosition AfterLine(int line) => line + 1 < LineCount ? new(line + 1, 0) : _doc.EndPosition();
 

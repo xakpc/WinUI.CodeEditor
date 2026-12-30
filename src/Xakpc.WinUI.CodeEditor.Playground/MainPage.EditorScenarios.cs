@@ -24,6 +24,8 @@ public sealed partial class MainPage
         log("Verified CRLF history, transaction bounds, text sync and horizontal extent");
         await CheckHostNavigation(editor);
         log("Verified scroll position, zone order, zone cursor, key preview and copy options");
+        await CheckSearch(editor);
+        log("Verified find, selection reveal, decoration layers and replace in one undo entry");
         await CheckHoverAndGutter(editor);
         log("Verified hover range, gutter widget focus policy and line number width");
 
@@ -391,6 +393,66 @@ public sealed partial class MainPage
         editor.WordWrap = false;
     }
 
+    private static async Task CheckSearch(CodeEditorControl editor)
+    {
+        editor.LoadText(string.Join("\r\n", Enumerable.Range(0, 1000).Select(i =>
+            i == 700 ? new string(' ', 600) + "Needle needles" : "row")));
+        editor.UpdateLayout();
+        await Task.Delay(50);
+        var matches = editor.FindAll("needle");
+        Require(matches.Count == 2 && editor.FindAll("needle", FindOptions.WholeWord).Count == 1 &&
+            editor.FindAll("row\nrow", maxCount: 5).Count == 5, "Wrong search results");
+
+        editor.Select(matches[0].Start, matches[0].End);
+        Require(editor.SelectionStart == matches[0].Start && editor.CaretPosition == matches[0].End, "Match is not selected");
+        foreach (var position in new[] { matches[0].Start, matches[0].End })
+        {
+            var bounds = editor.GetPositionBounds(position);
+            Require(bounds.Y >= 0 && bounds.Y < editor.ViewportHeight && bounds.X >= 0 && bounds.X < editor.ActualWidth,
+                "Match is not visible");
+        }
+        // From the far right, a match at the line start must scroll back completely.
+        editor.Select(new(700, 0), new(700, 3));
+        Require(editor.HorizontalOffset == 0, "Selection start is not visible");
+        editor.LoadText("e\u0301x");
+        editor.Select(new(0, 1), new(0, 0));
+        Require(editor.CaretPosition == default(TextPosition) && editor.SelectionEnd == new TextPosition(0, 2),
+            "Selection split a character");
+
+        // Replace from the end, so that the earlier positions stay valid.
+        editor.LoadText("a b a\r\na");
+        editor.BeginEditTransaction();
+        foreach (var match in editor.FindAll("a").Reverse()) editor.ReplaceRange(match.Start, match.End, "long");
+        editor.CommitEditTransaction();
+        Require(editor.GetText() == "long b long\r\nlong", "Replace all failed");
+        editor.Undo();
+        Require(editor.GetText() == "a b a\r\na" && !editor.CanUndo, "Replace all needs one undo entry");
+    }
+
+    private static async Task CheckFindBar(WorkbenchPage page)
+    {
+        var editor = page.Surface;
+        var bar = page.Search;
+        editor.LoadText("star one\nStar two\nstarlight");
+        editor.Select(new(1, 0), new(1, 4));
+        bar.Open();
+        await Task.Delay(50);
+        Require(bar.IsOpen && bar.Status == "2 of 3", $"Find bar did not use the selection: {bar.Status}");
+        bar.FindNext();
+        Require(editor.SelectionStart == new TextPosition(2, 0), "Next match");
+        bar.FindNext();
+        Require(editor.SelectionStart == default(TextPosition) && bar.Status == "1 of 3", "Next did not wrap");
+        bar.FindPrevious();
+        Require(editor.SelectionStart == new TextPosition(2, 0), "Previous did not wrap");
+        editor.CaretPosition = new(1, 2);
+        bar.FindPrevious();
+        Require(editor.SelectionStart == default(TextPosition), "Previous selected the match at the caret");
+        editor.ReplaceRange(default, new(0, 4), "x");
+        Require(bar.Status == "2 found", $"Edit did not refresh the matches: {bar.Status}");
+        bar.Close();
+        Require(!bar.IsOpen && editor.FocusState != Microsoft.UI.Xaml.FocusState.Unfocused, "Close did not return focus");
+    }
+
     private static async Task CheckDecorations(CodeEditorControl editor, Action<string> log)
     {
         var color = Color.FromArgb(110, 234, 179, 8);
@@ -427,6 +489,11 @@ public sealed partial class MainPage
         await CheckMisses(2, underline, foreground);
         await CheckMisses(0, underline, foreground, Mark(first, DecorationKind.Highlight));
         await CheckMisses(1, underline);
+        // The layers must not remove the marks of each other.
+        editor.SetRangeDecorations("test", new[] { foreground });
+        await CheckMisses(2);
+        editor.ClearRangeDecorations("test");
+        await CheckMisses(2, underline);
         await CheckMisses(1);
     }
 

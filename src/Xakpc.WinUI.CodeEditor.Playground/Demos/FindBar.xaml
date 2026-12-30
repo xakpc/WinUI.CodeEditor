@@ -1,0 +1,28 @@
+<UserControl
+    x:Class="Xakpc.WinUI.CodeEditor.Playground.Demos.FindBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Visibility="Collapsed">
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="4">
+        <TextBox x:Name="Query" PlaceholderText="Find"
+                 AutomationProperties.Name="Find" TextChanged="QueryChanged" PreviewKeyDown="QueryKeyDown" />
+        <TextBlock Grid.Column="1" x:Name="Count" MinWidth="72" VerticalAlignment="Center" TextAlignment="Center"
+                   Style="{StaticResource CaptionTextBlockStyle}" AutomationProperties.LiveSetting="Polite" />
+        <ToggleButton Grid.Column="2" x:Name="MatchCase" Content="Aa" Padding="8,5" Click="OptionsChanged"
+                      AutomationProperties.Name="Match case" ToolTipService.ToolTip="Match case" />
+        <ToggleButton Grid.Column="3" x:Name="WholeWord" Content="ab|" Padding="8,5" Click="OptionsChanged"
+                      AutomationProperties.Name="Match whole word" ToolTipService.ToolTip="Match whole word" />
+        <Button Grid.Column="4" x:Name="Previous" Style="{StaticResource SubtleButtonStyle}" Padding="8" Click="{x:Bind FindPrevious}"
+                AutomationProperties.Name="Previous match" ToolTipService.ToolTip="Previous match (Shift+F3)">
+            <FontIcon Glyph="&#xE70E;" FontSize="12" />
+        </Button>
+        <Button Grid.Column="5" x:Name="Next" Style="{StaticResource SubtleButtonStyle}" Padding="8" Click="{x:Bind FindNext}"
+                AutomationProperties.Name="Next match" ToolTipService.ToolTip="Next match (F3)">
+            <FontIcon Glyph="&#xE70D;" FontSize="12" />
+        </Button>
+        <Button Grid.Column="6" Style="{StaticResource SubtleButtonStyle}" Padding="8" Click="{x:Bind Close}"
+                AutomationProperties.Name="Close find bar" ToolTipService.ToolTip="Close (Esc)">
+            <FontIcon Glyph="&#xE711;" FontSize="12" />
+        </Button>
+    </Grid>
+</UserControl>

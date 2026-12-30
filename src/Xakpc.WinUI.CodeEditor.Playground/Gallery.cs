@@ -57,6 +57,7 @@ internal static class Gallery
         string name = page.GetType().Name;
         List<string> files = [$"{name}.xaml", $"{name}.xaml.cs"];
         if (page is WorkbenchPage or StressBenchPage or MultiInstancePage or SyntaxPage) files.Add("Samples.cs");
+        if (page is WorkbenchPage) files.AddRange(new[] { "FindBar.xaml", "FindBar.xaml.cs" });
         return files;
     }
 
@@ -68,8 +69,8 @@ internal static class Gallery
 
     // Fundamentals
     internal static readonly GalleryItem Workbench = new("Workbench",
-        "Edit any built-in language sample, toggle wrap or line cursor, and highlight matches.", "\uE943", 0x0067C0,
-        "syntax highlighting font theme undo redo word wrap find highlight", () => new WorkbenchPage());
+        "Edit any built-in language sample, toggle wrap or line cursor, and find text.", "\uE943", 0x0067C0,
+        "syntax highlighting font theme undo redo word wrap find search highlight findall", () => new WorkbenchPage());
     internal static readonly GalleryItem WordWrap = new("Word wrap & selection",
         "Configure WordWrap, TabSize, read-only layout, and Caret vs LineCursor selection mode.", "\uE8AB", 0x0369A1,
         "word wrap tabsize readonly fontsize linecursor selection mode layout", () => new WordWrapPage(), isScrollableGallery: true);

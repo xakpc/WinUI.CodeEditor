@@ -144,6 +144,35 @@ Editor.SetRangeDecorations(new[]
 });
 ```
 
+Range decorations live in layers. The calls above use the unnamed layer. Pass a layer name when independent features decorate the same editor, so that search does not remove diagnostics:
+
+```csharp
+Editor.SetRangeDecorations("diagnostics", squiggles);
+Editor.ClearRangeDecorations("find");
+```
+
+### Find text
+
+The control has no built-in find bar, so your app keeps control of its look, shortcuts, and search scope. It supplies the parts you need: `FindAll`, `Select`, and decoration layers.
+
+```csharp
+var matches = Editor.FindAll("star", FindOptions.MatchCase | FindOptions.WholeWord);
+
+Editor.SetRangeDecorations("find", matches
+    .Select(m => new RangeDecoration(m.Start, m.End, DecorationKind.Highlight, Color.FromArgb(110, 234, 179, 8)))
+    .ToArray());
+
+// Select a match and scroll it into view. Keyboard focus stays where it is.
+if (matches.Count > 0) Editor.Select(matches[0].Start, matches[0].End);
+
+// Replace all as one undo entry. Go from the end so that earlier positions stay valid.
+Editor.BeginEditTransaction();
+foreach (var m in matches.Reverse()) Editor.ReplaceRange(m.Start, m.End, "planet");
+Editor.CommitEditTransaction();
+```
+
+Match positions are valid until the next edit, so search again on `TextChanged`. For a complete bar with `Ctrl+F`, `F3`, `Shift+F3`, and a match count, copy [FindBar.xaml](src/Xakpc.WinUI.CodeEditor.Playground/Demos/FindBar.xaml) and [FindBar.xaml.cs](src/Xakpc.WinUI.CodeEditor.Playground/Demos/FindBar.xaml.cs) from the Playground.
+
 ### Composable gutter lanes
 
 Replace the default line-number gutter with any combination of `LineNumberGutterLane` (single or multi-column via `ILineNumberProvider`), `MarkerGutterLane` (GPU glyph markers with click events), and `WidgetGutterLane` (pooled or hover-only WinUI controls).
@@ -376,7 +405,7 @@ The editor picks the first available font in the list and falls back to the bund
 - **Recipes** — `Code review diff` (dual line numbers, diff tints, hover `+` buttons, inline comment threads), `HTTP runner` (custom syntax palette, pooled `Run` buttons, hover secrets, cURL paste conversion), `Extensions & IDE`, `Custom plugin`
 - **Testing** — `Multiple editors`, `Stress bench`, `Edge cases`
 
-Press `Ctrl+F` inside the app to search by feature, language, or file extension, and use **View source** or **GitHub** on any page to inspect the full code.
+Press `Ctrl+F` to search by feature, language, or file extension. While focus is in Workbench, `Ctrl+F` opens the editor find bar. Use **View source** or **GitHub** on any page to inspect the full code.
 
 ## Build and test
 

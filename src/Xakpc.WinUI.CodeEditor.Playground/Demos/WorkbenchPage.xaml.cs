@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Windows.UI;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
 using Xakpc.WinUI.CodeEditor.Controls;
 using Xakpc.WinUI.CodeEditor.Core;
 using Xakpc.WinUI.CodeEditor.Extensions;
@@ -11,6 +12,7 @@ namespace Xakpc.WinUI.CodeEditor.Playground.Demos;
 public sealed partial class WorkbenchPage : Page
 {
     internal CodeEditorControl Surface => Editor;
+    internal FindBar Search => Finder;
 
     public WorkbenchPage()
     {
@@ -45,7 +47,10 @@ public sealed partial class WorkbenchPage : Page
         LineCursorMode.Click += (_, _) =>
             Editor.SelectionMode = LineCursorMode.IsChecked == true ? EditorSelectionMode.LineCursor : EditorSelectionMode.Caret;
         ReadOnly.Click += (_, _) => { Editor.IsReadOnly = ReadOnly.IsChecked == true; Bindings.Update(); };
-        FindBox.TextChanged += (_, _) => UpdateFindHighlights();
+        Finder.Attach(Editor);
+        AddShortcut(VirtualKey.F, VirtualKeyModifiers.Control, Finder.Open);
+        AddShortcut(VirtualKey.F3, VirtualKeyModifiers.None, Finder.FindNext);
+        AddShortcut(VirtualKey.F3, VirtualKeyModifiers.Shift, Finder.FindPrevious);
         Ending.SelectionChanged += (_, _) => Editor.LineEnding = (LineEnding)Ending.SelectedIndex;
         Editor.SelectionChanged += (_, _) =>
         {
@@ -55,7 +60,6 @@ public sealed partial class WorkbenchPage : Page
         Editor.TextChanged += (_, _) =>
         {
             Ending.SelectedIndex = (int)Editor.LineEnding;
-            if (!string.IsNullOrEmpty(FindBox.Text)) UpdateFindHighlights();
             Bindings.Update();
         };
         Samples.ConnectHud(Editor, Performance);
@@ -65,32 +69,16 @@ public sealed partial class WorkbenchPage : Page
     internal void SelectLanguage(SyntaxLanguage language) =>
         Languages.SelectedIndex = Array.FindIndex(Gallery.Languages, item => item.Language == language);
 
-    private void UpdateFindHighlights()
+    private void AddShortcut(VirtualKey key, VirtualKeyModifiers modifiers, Action command)
     {
-        string query = FindBox.Text;
-        if (string.IsNullOrEmpty(query))
+        // The scope keeps Ctrl+F for the gallery search while focus is outside this page.
+        var shortcut = new KeyboardAccelerator { Key = key, Modifiers = modifiers, ScopeOwner = this };
+        shortcut.Invoked += (_, args) =>
         {
-            Editor.ClearRangeDecorations();
-            return;
-        }
-
-        var matches = new List<RangeDecoration>();
-        var color = Color.FromArgb(110, 234, 179, 8);
-        for (int line = 0; line < Editor.LineCount && matches.Count < 500; line++)
-        {
-            string text = Editor.GetLine(line);
-            int idx = 0;
-            while ((idx = text.IndexOf(query, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
-            {
-                matches.Add(new RangeDecoration(
-                    new TextPosition(line, idx),
-                    new TextPosition(line, idx + query.Length),
-                    DecorationKind.Highlight,
-                    color));
-                idx += query.Length;
-            }
-        }
-        Editor.SetRangeDecorations(matches);
+            args.Handled = true;
+            command();
+        };
+        KeyboardAccelerators.Add(shortcut);
     }
 
     private void SizeToolbar(object sender, SizeChangedEventArgs args)

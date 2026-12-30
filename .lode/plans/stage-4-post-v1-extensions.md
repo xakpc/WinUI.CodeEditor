@@ -17,20 +17,10 @@ flowchart LR
 
 ## 1. Host-Driven Range Decorations
 
-Do not build a Find bar or LSP client into the core control. Instead, add a lightweight read-only decoration layer so host apps highlight search matches, bracket pairs, or diagnostic squiggles:
+Do not build a Find bar or LSP client into the core control. The library supplies text search, selection and decoration layers. The host supplies the bar, the shortcuts and the search scope. See [search](../architecture/search.md) for the contracts.
 
-```csharp
-public enum DecorationKind : byte { Highlight, Underline, Squiggle }
-
-public readonly record struct TextDecoration(
-    TextPosition Start,
-    TextPosition End,
-    DecorationKind Kind,
-    Color Color);
-```
-
-- Draw highlight decorations in the same render pass between selection rects and text; draw underlines and squiggles after text, clipped to `[firstLine .. lastLine]`.
 - Keep the core library free of search regex engines and language server protocols.
+- If Karve and Verdict need almost the same bar, move the Playground `FindBar` to an optional public control. Do not put it in `CodeEditorControl`.
 
 ## 2. Optional Word Wrap
 

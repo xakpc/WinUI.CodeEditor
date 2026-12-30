@@ -3,6 +3,7 @@
 - **Anchor** - The fixed endpoint of a text selection. When `Anchor` equals `Caret`, no selection exists.
 - **AOT Unbox Pitfall** - A Native AOT runtime error (`InvalidCastException` in `RhUnbox2`) caused by casting a boxed WinRT value type directly from `object`.
 - **Caret** - The active cursor endpoint of a text selection.
+- **Decoration Layer** - A named set of range decorations. A change to one layer does not change the other layers.
 - **EditDelta** - A flat-offset record `(Offset, RemoveLength, InsertText, Anchor, Caret)` that `EditHistory` returns to apply an undo or redo change in place.
 - **EditHistory** - A pure-C# undo and redo journal that stores compact `Edit` structs and text slices in a reusable `char[]` arena.
 - **EditorDocument** - A pure-C# text buffer that stores `\n`-free lines, `Caret`, `Anchor`, `Version`, and `MaxLineLength`.
@@ -19,6 +20,7 @@
 - **Syntax Plugin (`ISyntaxHighlighter`)** - The per-line tokenizer interface that lets a host swap the built-in lexer for custom, TextMate, or Tree-sitter highlighters.
 - **SyntaxToken** - A `(Start, Length, Class, Style, PaletteSlot)` span on one line that assigns a `TokenClass` role, optional `TokenStyle` flags, and an optional custom palette slot to text.
 - **TextPosition** - A zero-based `(Line, Col)` UTF-16 character coordinate in an `EditorDocument`.
+- **TextRange** - A `(Start, End)` pair of `TextPosition` values with an exclusive end. `FindAll` returns these.
 - **TokenClass** - A semantic syntax category: `Text`, `Keyword`, `ControlKeyword`, `Type`, `Method`, `Variable`, `String`, `Number`, `Comment`, `Preprocessor`, `Tag`, or `Attribute`.
 - **View Zone (`ViewZone`)** - An interstitial XAML element anchored before or after a logical line (for file headers, hunk bars, inline threads, and live composers).
 - **VisualCol** - A monospace display column after tab expansion. It differs from raw UTF-16 `Col` for vertical cursor movement and hit-testing.

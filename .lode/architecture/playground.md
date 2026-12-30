@@ -20,7 +20,7 @@ flowchart LR
   - **Feature examples**: `Decorations`, `Gutter lanes`, `View zones`, `Keys & navigation`, `Hover, pointer & paste`
   - **Recipes**: `Extensions & IDE`, `HTTP runner`, `Code review diff`, `Custom plugin`
   - **Testing**: `Multiple editors`, `Stress bench`, `Edge cases`
-- Use Ctrl+F to search and Alt+Left to go back. A language selection opens `Workbench` with that language.
+- Use Ctrl+F to search the gallery and Alt+Left to go back. While focus is in `Workbench`, Ctrl+F opens the [find bar](search.md#host-find-bar) of the editor. A language selection opens `Workbench` with that language.
 - One window keeps one `Workbench` instance. Other pages release on exit.
 - Settings controls the app theme for the session. It also has links to the repository, the issues and the NuGet package.
 - `GitHubButton` in the page header opens the files of the current page on GitHub. `Gallery.SourceFiles` gives the file names to this menu and to `SourceDialog`. The links use the `master` branch. If you move the `Demos` folder, update `Gallery.GitHubUri`.

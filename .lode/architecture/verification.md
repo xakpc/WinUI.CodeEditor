@@ -40,6 +40,7 @@ dotnet build src/Xakpc.WinUI.CodeEditor.Playground -c Debug -p:Platform=x64 --no
 - Use PowerShell 7.4 or later on Windows for the desktop test. The script publishes an unpackaged Release x64 app with `EditorPerf=true`. The app starts the test only with `--editor-perf`. It writes a private report in a new directory under `.lode/tmp/`. The process must exit with code zero and the report must end with `PASS`.
 - The script disables MSIX output. Visual Studio can write `UapAppxPackageBuildMode=StoreOnly` to the `.csproj.user` file, and that mode makes a package during each Release publish.
 - `CheckHoverAndGutter` calls `ScheduleHover` directly to test the hover range. It checks the focus property of gutter widgets, but it does not send pointer input. Click a `Run` button in the HTTP runner and type to check focus.
+- `CheckSearch` tests the [search](search.md) contracts and undo after replace all. `CheckFindBar` calls the methods of the bar, but it does not send keys. Press Ctrl+F, F3, Shift+F3, Enter and Escape in Workbench to check the shortcuts.
 - `CheckAutomation` uses the peer in the app process. It does not test the speech of a reader. Use Narrator for that check.
 - Single open times vary between approximately 10 and 16 ms on one computer. To compare two builds, alternate at least four runs of each build.
 - The test measures five opens after one warm-up. It checks the median time from load to the end of the draw callback. It checks the 99th percentile for cached scroll and edits. Keep the viewport and DPI constant between tests.

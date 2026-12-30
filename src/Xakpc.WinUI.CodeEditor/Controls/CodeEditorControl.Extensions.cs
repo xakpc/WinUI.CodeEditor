@@ -21,6 +21,8 @@ public sealed partial class CodeEditorControl
         double NumberColumnWidth);
 
     private readonly Dictionary<int, LineDecoration> _lineDecorations = [];
+    // The unnamed layer is always first. Named layers draw above it in the order of their first use.
+    private readonly List<(string Name, RangeDecoration[] Items)> _rangeLayers = [(string.Empty, [])];
     private readonly Dictionary<int, List<RangeDecoration>> _overlaysByLine = [];
     private Dictionary<int, List<RangeDecoration>>? _stylesByLine;
 
@@ -60,14 +62,39 @@ public sealed partial class CodeEditorControl
         _surface?.Invalidate();
     }
 
-    /// <summary>Replaces all inline range decorations (highlights, underlines, squiggles, or foreground overrides).</summary>
-    public void SetRangeDecorations(IEnumerable<RangeDecoration>? decorations)
+    /// <summary>
+    /// Replaces the inline range decorations (highlights, underlines, squiggles, or foreground overrides)
+    /// of the unnamed layer. Named layers do not change.
+    /// </summary>
+    public void SetRangeDecorations(IEnumerable<RangeDecoration>? decorations) =>
+        SetRangeDecorations(string.Empty, decorations);
+
+    /// <summary>
+    /// Replaces the inline range decorations of one layer. Use layers when independent features, such as search
+    /// and diagnostics, decorate the same editor. A named layer draws above the unnamed layer and above the named
+    /// layers that were used before it.
+    /// </summary>
+    /// <param name="layer">Layer name, case-sensitive. An empty string is the unnamed layer.</param>
+    /// <param name="decorations">The new decorations, or <c>null</c> to clear the layer.</param>
+    public void SetRangeDecorations(string layer, IEnumerable<RangeDecoration>? decorations)
+    {
+        ArgumentNullException.ThrowIfNull(layer);
+        RangeDecoration[] items = decorations is null ? [] : [.. decorations];
+        int index = _rangeLayers.FindIndex(entry => entry.Name == layer);
+        if (items.Length == 0 && (index < 0 || _rangeLayers[index].Items.Length == 0)) return;
+        // Keep the entry of an empty layer. The draw order must not change when a host sets the layer again.
+        if (index < 0) _rangeLayers.Add((layer, items));
+        else _rangeLayers[index] = (layer, items);
+        RebuildRangeDecorations();
+    }
+
+    private void RebuildRangeDecorations()
     {
         _overlaysByLine.Clear();
         Dictionary<int, List<RangeDecoration>>? styles = null;
-        if (decorations is not null)
+        foreach (var (_, items) in _rangeLayers)
         {
-            foreach (var dec in decorations)
+            foreach (var dec in items)
             {
                 var start = dec.Start <= dec.End ? dec.Start : dec.End;
                 var end = dec.Start <= dec.End ? dec.End : dec.Start;
@@ -101,14 +128,11 @@ public sealed partial class CodeEditorControl
         _surface?.Invalidate();
     }
 
-    /// <summary>Removes all inline range decorations.</summary>
-    public void ClearRangeDecorations()
-    {
-        if (_overlaysByLine.Count == 0 && _stylesByLine is null) return;
-        _overlaysByLine.Clear();
-        _stylesByLine = null;
-        _surface?.Invalidate();
-    }
+    /// <summary>Removes the inline range decorations of the unnamed layer. Named layers do not change.</summary>
+    public void ClearRangeDecorations() => SetRangeDecorations(string.Empty, null);
+
+    /// <summary>Removes the inline range decorations of one layer.</summary>
+    public void ClearRangeDecorations(string layer) => SetRangeDecorations(layer, null);
 
     /// <summary>
     /// Configures composable gutter lanes (such as dual diff line numbers, marker lanes, and interactive

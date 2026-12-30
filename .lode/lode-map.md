@@ -16,6 +16,7 @@ Hierarchical index of all memory files in `.lode/`. Read this file before you se
 - [architecture/text-and-undo.md](architecture/text-and-undo.md) - Pure-C# document model (`EditorDocument`, `TextPosition`) and arena-backed undo journal (`EditHistory`).
 - [architecture/accessibility.md](architecture/accessibility.md) - UI Automation peer, text ranges, events, contracts and limits.
 - [architecture/text-navigation.md](architecture/text-navigation.md) - `TextNavigator` units, range movement, search and limits for UI Automation.
+- [architecture/search.md](architecture/search.md) - Text search, range selection, decoration layers and the host find bar.
 - [architecture/syntax-plugins.md](architecture/syntax-plugins.md) - Built-in syntax for 15 languages and plain text, theme brushes, and the `ISyntaxHighlighter` contract.
 
 - [architecture/editor-control.md](architecture/editor-control.md) - Input, render cache, text sync, and resource lifetime.
