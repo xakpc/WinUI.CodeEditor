@@ -22,6 +22,7 @@
     <PackageReleaseNotes>https://github.com/xakpc/WinUI.CodeEditor/releases</PackageReleaseNotes>
     <PackageTags>winui;winui3;windows-app-sdk;code-editor;syntax-highlighting;win2d;native-aot</PackageTags>
     <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
     <Description>Virtualized WinUI 3 code editor with undo, line numbers and pluggable syntax highlighting.</Description>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
@@ -29,6 +30,10 @@
 
   <ItemGroup>
     <None Update="PACKAGE.md" Pack="true" PackagePath="\" />
+    <!-- WinUI adds images as Content. Keep the NuGet icon out of the consuming app. -->
+    <Content Remove="Assets\icon.png" />
+    <None Remove="Assets\icon.png" />
+    <None Include="Assets\icon.png" Pack="true" PackagePath="\" />
     <None Update="buildTransitive\Xakpc.WinUI.CodeEditor.targets" Pack="true" PackagePath="buildTransitive\Xakpc.WinUI.CodeEditor.targets" />
     <!-- Hack code font (MIT / Bitstream Vera, see Assets\Fonts\Hack-LICENSE.md) -->
     <Content Include="Assets\Fonts\Hack-*.ttf" Pack="false" />

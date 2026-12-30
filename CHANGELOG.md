@@ -2,9 +2,9 @@
 
 Release tags use [Semantic Versioning](https://semver.org). The release workflow copies the section for the tag into the GitHub release.
 
-## 1.0.0-preview.1
+## 1.0.0
 
-First public preview.
+First public release.
 
 - Virtualized Win2D editor control for WinUI 3 with Native AOT support and no WebView2 dependency.
 - Undo and redo, edit transactions, LF and CRLF detection, and Unicode-aware caret movement.

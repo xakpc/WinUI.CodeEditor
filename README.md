@@ -2,7 +2,7 @@
   <h1>WinUI.CodeEditor</h1>
 
   <p>
-    <a href="https://www.nuget.org/packages/Xakpc.WinUI.CodeEditor"><img src="https://img.shields.io/nuget/vpre/Xakpc.WinUI.CodeEditor" alt="NuGet" /></a>
+    <a href="https://www.nuget.org/packages/Xakpc.WinUI.CodeEditor"><img src="https://img.shields.io/nuget/v/Xakpc.WinUI.CodeEditor" alt="NuGet" /></a>
     <a href="https://github.com/xakpc/WinUI.CodeEditor/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/xakpc/WinUI.CodeEditor/ci.yml?branch=master&label=CI" alt="CI" /></a>
     <a href="https://github.com/xakpc/WinUI.CodeEditor/stargazers"><img src="https://img.shields.io/github/stars/xakpc/WinUI.CodeEditor" alt="Stars" /></a>
     <a href="https://github.com/xakpc/WinUI.CodeEditor/issues"><img src="https://img.shields.io/github/issues/xakpc/WinUI.CodeEditor" alt="Issues" /></a>
@@ -54,7 +54,7 @@
 Install the package:
 
 ```powershell
-dotnet add package Xakpc.WinUI.CodeEditor --prerelease
+dotnet add package Xakpc.WinUI.CodeEditor
 ```
 
 Add the control to a XAML page:
@@ -132,13 +132,13 @@ Editor.SetLineDecoration(3, new LineDecoration(
 Editor.SetRangeDecorations(new[]
 {
     new RangeDecoration(
-        Start: new TextPosition(line: 5, col: 4),
-        End: new TextPosition(line: 5, col: 14),
+        Start: new TextPosition(Line: 5, Col: 4),
+        End: new TextPosition(Line: 5, Col: 14),
         Kind: DecorationKind.Highlight,
         Color: Color.FromArgb(90, 255, 212, 59)),
     new RangeDecoration(
-        Start: new TextPosition(line: 8, col: 12),
-        End: new TextPosition(line: 8, col: 28),
+        Start: new TextPosition(Line: 8, Col: 12),
+        End: new TextPosition(Line: 8, Col: 28),
         Kind: DecorationKind.Squiggle,
         Color: Colors.OrangeRed)
 });
