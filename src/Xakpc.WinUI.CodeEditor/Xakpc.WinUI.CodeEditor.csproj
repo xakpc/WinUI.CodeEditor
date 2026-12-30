@@ -12,8 +12,17 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and ('$(Platform)' == '' or '$(Platform)' == 'AnyCPU')">win-$([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant())</RuntimeIdentifier>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- The release workflow sets Version from the tag. -->
+    <Version Condition="'$(Version)' == ''">1.0.0-dev</Version>
     <Authors>Xakpc</Authors>
+    <Copyright>Copyright (c) 2026 Pavel Osadchuk</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/xakpc/Xakpc.WinUI.CodeEditor</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/xakpc/Xakpc.WinUI.CodeEditor</RepositoryUrl>
+    <PackageReleaseNotes>https://github.com/xakpc/Xakpc.WinUI.CodeEditor/releases</PackageReleaseNotes>
+    <PackageTags>winui;winui3;windows-app-sdk;code-editor;syntax-highlighting;win2d;native-aot</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
     <Description>Virtualized WinUI 3 code editor with undo, line numbers and pluggable syntax highlighting.</Description>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>

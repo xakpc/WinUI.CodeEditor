@@ -1,10 +1,18 @@
 # Xakpc.WinUI.CodeEditor
 
+[![NuGet](https://img.shields.io/nuget/vpre/Xakpc.WinUI.CodeEditor)](https://www.nuget.org/packages/Xakpc.WinUI.CodeEditor) [![CI](https://github.com/xakpc/Xakpc.WinUI.CodeEditor/actions/workflows/ci.yml/badge.svg)](https://github.com/xakpc/Xakpc.WinUI.CodeEditor/actions/workflows/ci.yml)
+
 A WinUI 3 code editor with a virtualized Win2D viewport, line numbers, undo and redo, and pluggable syntax highlighting. The package targets `net10.0-windows10.0.19041.0`. Apps targeting .NET 10 or later with Windows SDK target 19041 or later can use it. Build the host for x64, x86, or ARM64.
 
 ## Use the control
 
-Reference the `Xakpc.WinUI.CodeEditor` package. Add the controls namespace to your page.
+Add the package to your WinUI 3 app.
+
+```powershell
+dotnet add package Xakpc.WinUI.CodeEditor --prerelease
+```
+
+Then add the controls namespace to your page.
 
 ```xml
 <Page
@@ -35,6 +43,23 @@ Use `GetText()` to read current text. The bindable `Text` property updates 150 m
 
 Use `BeginEditTransaction()` and `CommitEditTransaction()` to group multiple replacements into one undo step. Edits remain visible during a transaction. Undo and redo resume on commit, which also updates `Text` and reports the affected lines through `DocumentChanged`. When streaming edits, set `IsInputLocked` to prevent user input from joining the same undo step.
 
+## Build a custom host
+
+Read `VerticalOffset` before you reload a document and pass it to `ScrollToVerticalOffset` after you add the view zones again. `RevealLine` and `RevealViewZone` scroll only when needed. `GetOffset` and `GetPosition` convert between positions and flat offsets, where each line separator counts as one character.
+
+Handle `PreviewEditorKeyDown` to replace an editor key. Set `Handled` when your code processed the key, or `PassThrough` to leave it for the page.
+
+```csharp
+Editor.PreviewEditorKeyDown += (_, e) =>
+{
+    if (e.Key != VirtualKey.PageDown) return;
+    Editor.ScrollToVerticalOffset(Editor.VerticalOffset + Editor.ViewportHeight * 0.9);
+    e.Handled = true;
+};
+```
+
+For review views, set `SelectionMode` to `LineCursor`. The arrow keys also stop on each `ViewZone` with `IsCursorStop`, and `ActiveViewZone` reads or moves the cursor. Use `ViewZone.Order` to arrange zones on the same line.
+
 ## Explore the Playground
 
 The Playground opens on a gallery of demos and 16 language samples. Workbench starts with a Markdown sample unless you choose another language from the gallery. Press `Ctrl+F` to search by name, file extension, or feature. Use `Alt+Left` to go back. Workbench keeps your edits while you visit other pages. Choosing a different language loads its sample and clears the previous document.
@@ -62,4 +87,6 @@ BenchmarkDotNet measures the portable core, including syntax, editing, wrap calc
 
 Run the desktop test in an interactive Windows session with PowerShell 7.4 or later and the Visual Studio C++ tools for Native AOT. The package switch builds a local package and uses it in the same Playground test. Each run writes a report under `.lode/tmp/` and closes the test app. It measures cached scroll, distant jumps, moving highlights, dense wrapped JSON and text synchronization. Draw timings end at the Win2D callback. Check display refresh, touchpad input and text quality in the interactive Playground.
 
-The Hack font license is included in `Assets/Fonts/Hack-LICENSE.md` in the library.
+## License
+
+The code uses the [MIT license](https://github.com/xakpc/Xakpc.WinUI.CodeEditor/blob/master/LICENSE). The bundled Hack font has [its own license](https://github.com/xakpc/Xakpc.WinUI.CodeEditor/blob/master/src/Xakpc.WinUI.CodeEditor/Assets/Fonts/Hack-LICENSE.md), which is also in the package.

@@ -1,0 +1,57 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: windows-latest
+    timeout-minutes: 20
+    environment: nuget
+    permissions:
+      contents: write # Create the GitHub release.
+      id-token: write # Get a short-lived NuGet key.
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Read the version and release notes
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          ./scripts/get-release-notes.ps1 -Version $version | Set-Content release-notes.md
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Pack
+        run: dotnet pack src/Xakpc.WinUI.CodeEditor -c Release -p:Version=$env:VERSION -o packages
+
+      - name: Sign in to NuGet
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Publish to NuGet
+        env:
+          NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/Xakpc.WinUI.CodeEditor.$env:VERSION.nupkg" --api-key $env:NUGET_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $options = @('--verify-tag', '--title', $env:GITHUB_REF_NAME, '--notes-file', 'release-notes.md')
+          if ($env:VERSION.Contains('-')) { $options += '--prerelease' }
+          gh release create $env:GITHUB_REF_NAME "packages/Xakpc.WinUI.CodeEditor.$env:VERSION.nupkg" @options

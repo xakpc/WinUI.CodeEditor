@@ -2,7 +2,9 @@
 [CmdletBinding()]
 param(
     [switch]$SkipPublish,
-    [switch]$Package
+    [switch]$Package,
+    # Check the published files, but do not start the app. CI uses this switch.
+    [switch]$PublishOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +33,7 @@ foreach ($file in 'Hack-Regular.ttf','Hack-Italic.ttf','Hack-Bold.ttf','Hack-Bol
     $asset = Join-Path $publish "Xakpc.WinUI.CodeEditor/Assets/Fonts/$file"
     if (!(Test-Path -LiteralPath $asset)) { throw "Missing published resource $asset" }
 }
+if ($PublishOnly) { return }
 $run = New-Item -ItemType Directory -Path (Join-Path $work ([guid]::NewGuid().ToString()))
 $process = Start-Process -FilePath (Join-Path $publish "$app.exe") -WorkingDirectory $publish -PassThru -WindowStyle Hidden `
     -ArgumentList '--editor-perf' -Environment @{ TEMP = $run.FullName; TMP = $run.FullName }
