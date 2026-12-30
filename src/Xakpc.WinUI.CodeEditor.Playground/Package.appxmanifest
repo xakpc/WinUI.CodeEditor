@@ -6,19 +6,18 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  xmlns:systemai="http://schemas.microsoft.com/appx/manifest/systemai/windows10"
-  IgnorableNamespaces="uap uap10 rescap systemai">
+  IgnorableNamespaces="uap uap10 rescap">
 
   <Identity
-    Name="b84031ae-0100-4249-b0a7-ae68c54448f6"
-    Publisher="CN=xakpc"
+    Name="XAKPCDevLabs.CodeEditorPlayground"
+    Publisher="CN=FED19461-876A-4DAB-B26F-9D093652EE08"
     Version="1.0.0.0" />
 
-  <mp:PhoneIdentity PhoneProductId="b84031ae-0100-4249-b0a7-ae68c54448f6" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+  <mp:PhoneIdentity PhoneProductId="6a7f6b91-80fa-411a-9cc3-be6848f7d432" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>Xakpc.WinUI.CodeEditor.Playground</DisplayName>
-    <PublisherDisplayName>xakpc</PublisherDisplayName>
+    <DisplayName>Code Editor Playground</DisplayName>
+    <PublisherDisplayName>XAKPC Dev Labs</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <uap10:PackageIntegrity>
       <uap10:Content Enforcement="on"/>
@@ -39,12 +38,15 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="Xakpc.WinUI.CodeEditor.Playground"
-        Description="Xakpc.WinUI.CodeEditor.Playground"
+        DisplayName="Code Editor Playground"
+        Description="Interactive WinUI 3 showcase for Xakpc.WinUI.CodeEditor — native Win2D code editor with 15 languages, decorations, gutter lanes, word wrap, and XAML view zones."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
-        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+        <uap:DefaultTile
+          Square71x71Logo="Assets\Square71x71Logo.png"
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square310x310Logo="Assets\Square310x310Logo.png" />
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
       </uap:VisualElements>
     </Application>
@@ -52,6 +54,5 @@
 
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
-    <systemai:Capability Name="systemAIModels"/>
   </Capabilities>
 </Package>

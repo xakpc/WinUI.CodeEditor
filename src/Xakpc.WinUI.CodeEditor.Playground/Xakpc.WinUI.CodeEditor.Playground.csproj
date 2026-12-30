@@ -20,6 +20,14 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <GenerateTemporaryStoreCertificate>True</GenerateTemporaryStoreCertificate>
+    <GenerateAppInstallerFile>False</GenerateAppInstallerFile>
+    <AppxPackageSigningEnabled>False</AppxPackageSigningEnabled>
+    <AppxPackageSigningTimestampDigestAlgorithm>SHA256</AppxPackageSigningTimestampDigestAlgorithm>
+    <AppxAutoIncrementPackageRevision>True</AppxAutoIncrementPackageRevision>
+    <GenerateTestArtifacts>False</GenerateTestArtifacts>
+    <AppxBundle>Never</AppxBundle>
+    <HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,15 +36,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Assets\SplashScreen.scale-200.png" />
-    <Content Include="Assets\LockScreenLogo.scale-200.png" />
-    <Content Include="Assets\Square150x150Logo.scale-200.png" />
-    <Content Include="Assets\Square44x44Logo.scale-200.png" />
-    <Content Include="Assets\Square44x44Logo.targetsize-24_altform-unplated.png" />
-    <Content Include="Assets\Square44x44Logo.targetsize-48_altform-lightunplated.png" />
-    <Content Include="Assets\StoreLogo.png" />
+    <Content Include="Assets\LockScreenLogo*.png" />
+    <Content Include="Assets\SplashScreen*.png" />
+    <Content Include="Assets\Square44x44Logo*.png" />
+    <Content Include="Assets\Square71x71Logo*.png" />
+    <Content Include="Assets\Square150x150Logo*.png" />
+    <Content Include="Assets\Square310x310Logo*.png" />
+    <Content Include="Assets\StoreLogo*.png" />
+    <Content Include="Assets\Wide310x150Logo*.png" />
     <Content Include="Assets\AppIcon.ico" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets\Wide310x150Logo.scale-200.png" />
     <Content Include="Controls\BloodSplats.png" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
@@ -50,7 +58,7 @@
     package has not yet been restored.
   -->
   <ItemGroup Condition="'$(DisableMsixProjectCapabilityAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
-    <ProjectCapability Include="Msix"/>
+    <ProjectCapability Include="Msix" />
   </ItemGroup>
 
   <!--
@@ -86,4 +94,48 @@
     <PublishAot>true</PublishAot>
     <Optimize>true</Optimize>
   </PropertyGroup>
+
+  <!-- Single-project MSIX packaging pulls CoreCLR runtime and managed projection DLLs into
+       PackagingOutputs even when PublishAot=true compiles them into the native .exe.
+       Strip the unused managed/CoreCLR files while keeping all native WinRT/Win32 DLLs,
+       PRI/XBF resources, fonts, and app assets. -->
+  <Target Name="PruneAotMsixPackagingOutputs"
+          Condition="'$(PublishAot)' == 'true'"
+          AfterTargets="GetPackagingOutputs"
+          BeforeTargets="_ComputeAppxPackagePayload">
+    <ItemGroup>
+      <PackagingOutputs Remove="@(PackagingOutputs)"
+                        Condition="$([System.String]::Copy('%(FullPath)').ToLowerInvariant().Contains('microsoft.netcore.app.runtime'))
+                                or $([System.String]::Copy('%(FullPath)').ToLowerInvariant().Contains('microsoft.windows.sdk.net.ref'))
+                                or $([System.String]::Copy('%(Filename)%(Extension)').ToLowerInvariant().EndsWith('.projection.dll'))
+                                or '%(Filename)%(Extension)' == 'Microsoft.WinUI.dll'
+                                or '%(Filename)%(Extension)' == 'Microsoft.WindowsAppRuntime.Bootstrap.Net.dll'
+                                or '%(Filename)%(Extension)' == 'Microsoft.Graphics.Canvas.Interop.dll'
+                                or '%(Filename)%(Extension)' == 'Microsoft.ML.OnnxRuntime.dll'
+                                or '%(Filename)%(Extension)' == 'System.Numerics.Tensors.dll'
+                                or '%(Filename)%(Extension)' == 'Xakpc.WinUI.CodeEditor.dll'
+                                or '%(Filename)%(Extension)' == '$(AssemblyName).deps.json'
+                                or '%(Filename)%(Extension)' == '$(AssemblyName).runtimeconfig.json'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PruneAotMsixPackagePayload"
+          Condition="'$(PublishAot)' == 'true'"
+          AfterTargets="_ComputeAppxPackagePayload"
+          BeforeTargets="_GenerateAppxPackageRecipe;_GenerateAppxUploadPackageRecipe">
+    <ItemGroup>
+      <AppxPackagePayload Remove="@(AppxPackagePayload)"
+                          Condition="$([System.String]::Copy('%(FullPath)').ToLowerInvariant().Contains('microsoft.netcore.app.runtime'))
+                                  or $([System.String]::Copy('%(FullPath)').ToLowerInvariant().Contains('microsoft.windows.sdk.net.ref'))
+                                  or $([System.String]::Copy('%(Filename)%(Extension)').ToLowerInvariant().EndsWith('.projection.dll'))
+                                  or '%(Filename)%(Extension)' == 'Microsoft.WinUI.dll'
+                                  or '%(Filename)%(Extension)' == 'Microsoft.WindowsAppRuntime.Bootstrap.Net.dll'
+                                  or '%(Filename)%(Extension)' == 'Microsoft.Graphics.Canvas.Interop.dll'
+                                  or '%(Filename)%(Extension)' == 'Microsoft.ML.OnnxRuntime.dll'
+                                  or '%(Filename)%(Extension)' == 'System.Numerics.Tensors.dll'
+                                  or '%(Filename)%(Extension)' == 'Xakpc.WinUI.CodeEditor.dll'
+                                  or '%(Filename)%(Extension)' == '$(AssemblyName).deps.json'
+                                  or '%(Filename)%(Extension)' == '$(AssemblyName).runtimeconfig.json'" />
+    </ItemGroup>
+  </Target>
 </Project>

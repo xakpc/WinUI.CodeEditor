@@ -20,6 +20,7 @@ Hierarchical index of all memory files in `.lode/`. Read this file before you se
 - [architecture/playground.md](architecture/playground.md) - Gallery navigation, sample selection, and source files.
 - [architecture/verification.md](architecture/verification.md) - Portable tests, Playground, desktop performance test, and package checks.
 - [architecture/release.md](architecture/release.md) - CI, version tags and NuGet publication.
+- [architecture/store-assets.md](architecture/store-assets.md) - Generated MSIX icons, NuGet icon, Store artwork, and listing copy.
 
 ## Plans (`plans/`)
 
