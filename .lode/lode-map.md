@@ -24,6 +24,7 @@ Hierarchical index of all memory files in `.lode/`. Read this file before you se
 - [architecture/verification.md](architecture/verification.md) - Portable tests, Playground, desktop performance test, and package checks.
 - [architecture/release.md](architecture/release.md) - CI, version tags and NuGet publication.
 - [architecture/store-assets.md](architecture/store-assets.md) - Generated MSIX icons, NuGet icon, Store artwork, and listing copy.
+- [architecture/demo-film.md](architecture/demo-film.md) - Launch film and Microsoft Store trailer: scene recorder, timeline, soundtrack and render.
 
 ## Plans (`plans/`)
 

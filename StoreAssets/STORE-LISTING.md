@@ -22,6 +22,7 @@ submit are flagged **⚠ ACTION**.
       Center (optional for offline apps, recommended for completeness).
 - [ ] Fill the Store listing: short description, description, features, search terms (§7).
 - [ ] Upload the seven wrapped screenshots from `StoreAssets/screenshots/wrapped/` (§8).
+- [ ] Upload the trailer, its thumbnail and its title (§8).
 - [ ] Upload the Store logos and promotional art: `StoreAssets/AppTileIcon.png` (300×300),
       `StoreAssets/poster-9x16.png` (1440×2160), and `StoreAssets/superhero-16x9.png` (1920×1080).
 - [ ] Submit for certification.
@@ -278,6 +279,18 @@ screenshot's **Description** field in Partner Center for accessibility and searc
 | 5 | `05-stress-bench.png` | **50,000 lines. Sub-millisecond frames.** Direct Win2D virtualization and Native AOT keep 50,000-line scrolling, jumping to line 50,000, and mid-file typing instant. |
 | 6 | `06-light-theme.png` | **Fluent Light, Dark, and High Contrast.** Follows Windows themes automatically with Mica chrome, crisp DirectWrite ClearType rendering, and full syntax palette adaptation. |
 | 7 | `07-gallery.png` | **Interactive samples with copyable source.** Browse Fundamentals, Feature examples, Recipes, Testing labs, and all 15 language samples with instant Ctrl+F search and live XAML/C# snippets. |
+
+### Trailer
+
+Upload one trailer. The Store shows it at the top of the page only when the 16:9 super hero
+art is also uploaded.
+
+| Field | Value |
+|-------|-------|
+| Video | `demo/out/codeeditor-store-trailer.mp4` (1920 × 1080, 60 fps, 48 s; not in Git, build it with `npm run store` in `demo/`) |
+| Thumbnail | `StoreAssets/trailer-thumbnail.png` (1920 × 1080) |
+| Title | `Code Editor Playground: a native WinUI 3 code editor, hands on` |
+| Closed captions | None. The trailer has music and on-screen text, but no speech. |
 
 ### Store logos and promotional images
 
