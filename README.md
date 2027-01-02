@@ -15,6 +15,15 @@
   </p>
 
   <p>
+    <a href="https://apps.microsoft.com/detail/9NPD3JP6PJDM">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/en-us%20light.svg" />
+        <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get Code Editor Playground from Microsoft Store" width="200" />
+      </picture>
+    </a>
+  </p>
+
+  <p>
     <a href="#quick-start">Quick start</a>
     &middot;
     <a href="#usage">Usage</a>
@@ -399,6 +408,8 @@ The editor picks the first available font in the list and falls back to the bund
 ## Playground
 
 `src/Xakpc.WinUI.CodeEditor.Playground` is a standalone WinUI 3 gallery app that exercises every control feature and ships with copyable source for each example.
+
+[Install Code Editor Playground from the Microsoft Store](https://apps.microsoft.com/detail/9NPD3JP6PJDM) to try the control without building the solution.
 
 - **Fundamentals** — `Workbench` (all 15 built-in languages + plain text), `Word wrap & selection`, `Syntax & palettes`
 - **Feature examples** — `Decorations`, `Gutter lanes`, `View zones`, `Keys & navigation`, `Hover, pointer & paste`, each with live toggles and inline XAML/C# snippets

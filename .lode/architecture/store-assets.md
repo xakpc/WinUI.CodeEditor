@@ -41,6 +41,7 @@ pwsh -File scripts/generate-store-artwork.ps1
 - `Package.appxmanifest` declares only `runFullTrust` and maps `Square71x71Logo`, `Square150x150Logo`, `Square310x310Logo`, `Wide310x150Logo`, `Square44x44Logo`, `SplashScreen`, and `StoreLogo`. Associate the app with the Store in Visual Studio before submission so Partner Center identity replaces the placeholder `Identity`.
 - `StoreAssets/superhero-16x9.png` (1920x1080) contains no product title text, as required by Microsoft Store guidelines.
 - `StoreAssets/STORE-LISTING.md` holds the Partner Center listing copy, screenshot captions, privacy policy text, and certification notes.
+- `README.md` shows the official Microsoft Store badge in the header. The badge links to `https://apps.microsoft.com/detail/9NPD3JP6PJDM`. Load the image from `get.microsoft.com` and do not change it. Use the light badge on the dark GitHub theme and the dark badge on the light theme. The Playground section has a text link to the same page.
 
 ## Rationale
 
