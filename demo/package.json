@@ -1,0 +1,1 @@
+{"name":"codeeditor-demo","private":true,"type":"module","scripts":{"audio":"node audio/build.mjs","render":"node video/render.mjs","store":"node audio/build.mjs --store && node video/render.mjs --store"},"dependencies":{"gsap":"^3.15.1","puppeteer-core":"^26.3.0"}}

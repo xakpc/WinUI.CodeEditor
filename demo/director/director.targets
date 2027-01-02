@@ -1,0 +1,6 @@
+<Project>
+  <!-- Injected with -p:CustomAfterMicrosoftCommonTargets. Adds the scripted director to demo builds of the Playground only. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Xakpc.WinUI.CodeEditor.Playground'">
+    <Compile Include="$(MSBuildThisFileDirectory)Director.cs" Link="Demo\Director.cs" />
+  </ItemGroup>
+</Project>
